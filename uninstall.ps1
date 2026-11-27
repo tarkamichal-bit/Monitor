@@ -18,6 +18,9 @@ foreach ($t in @('PC Monitor - serwer', 'PC Monitor - LibreHardwareMonitor')) {
 Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*pcmon.py*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*tray.ps1*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-NetFirewallRule -DisplayName 'PC Monitor 8787' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Write-Host "usunięto regułę zapory"
 $desktop = [Environment]::GetFolderPath('Desktop')

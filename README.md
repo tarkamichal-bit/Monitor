@@ -37,6 +37,10 @@ Instalator sam:
 | Skrót z ikoną | **„PC Monitor”** na pulpicie i w menu Start — jedno kliknięcie uruchamia LHM i serwer (jeśli nie działają) i otwiera dashboard, bez okna konsoli |
 | Na pulpicie | dodatkowo plik z linkiem + tokenem do dostępu z innego komputera |
 
+**Pobór obok zegara / baterii:** po starcie serwera przy zegarze pojawia się ikona z bieżącym poborem w W (liczba). Najechanie myszą: temperatury, obciążenie i dzisiejsze zużycie; podwójny klik: dashboard; prawy klik: **Zatrzymaj PC Monitor**. Windows 11 chowa nowe ikony pod strzałką **^** — żeby była zawsze widoczna: *Ustawienia → Personalizacja → Pasek zadań → Inne ikony zasobnika systemowego* → włącz pozycję PC Monitor / Windows PowerShell (albo przeciągnij ikonę spod strzałki na pasek).
+
+**Działanie ciągłe i zamykanie:** program startuje po zalogowaniu do Windows i monitoruje do wyłączenia komputera. Zamknięty ręcznie (ikona przy zegarze → *Zatrzymaj PC Monitor* albo ⚙ Ustawienia → *Zatrzymaj PC Monitor*) **pozostaje zamknięty** — nic go samo nie wskrzesza; wraca po następnym zalogowaniu albo po kliknięciu ikony PC Monitor. Druga kopia programu nie wystartuje (port zajęty), więc energia nigdy nie liczy się podwójnie.
+
 **Ikona na pasku zadań:** Windows nie pozwala programom przypinać się samodzielnie ([Microsoft Learn](https://learn.microsoft.com/windows/configuration/taskbar/pinned-apps)), więc zrób to raz ręcznie: **Start → wpisz „PC Monitor” → prawy klik → Przypnij do paska zadań**.
 
 Instalacja bez dostępu z sieci: `powershell -ExecutionPolicy Bypass -File install.ps1 -LocalOnly`.

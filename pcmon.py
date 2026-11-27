@@ -761,6 +761,7 @@ def periods(now: dt.datetime):
 class App:
     def __init__(self, cfg, store, collector):
         self.cfg, self.store, self.col = cfg, store, collector
+        self.server = None
 
     def energy(self):
         now = dt.datetime.now()
@@ -899,6 +900,39 @@ def lan_ips() -> list[str]:
     return sorted(i for i in ips if not i.startswith("127."))
 
 
+class Server(ThreadingHTTPServer):
+    # Na Windows SO_REUSEADDR pozwala DWÓM procesom nasłuchiwać na tym samym porcie - wyłącz,
+    # żeby druga kopia programu dostała błąd zamiast po cichu liczyć energię drugi raz.
+    allow_reuse_address = not sys.platform.startswith("win")
+
+
+def start_tray(port: int):
+    """Ikona w zasobniku Windows z bieżącym poborem (tray.ps1, Windows PowerShell + WinForms).
+    tray.ps1 sam pilnuje, żeby działała tylko jedna kopia (mutex)."""
+    script = os.path.join(APP_DIR, "tray.ps1")
+    if not (sys.platform.startswith("win") and os.path.exists(script)):
+        return
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    try:
+        subprocess.Popen([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                          "-File", script, "-Port", str(port)],
+                         creationflags=0x08000000, close_fds=True)   # CREATE_NO_WINDOW
+        print("Uruchomiono ikonę w zasobniku")
+    except OSError as e:
+        print("Nie udało się uruchomić ikony w zasobniku:", e)
+
+
+def stop_lhm_task():
+    """Zamknij LibreHardwareMonitor uruchomiony przez nasze zadanie autostartu (Windows)."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        subprocess.run(["schtasks", "/end", "/tn", "PC Monitor - LibreHardwareMonitor"],
+                       capture_output=True, timeout=10, creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def make_handler(app: App):
     class H(BaseHTTPRequestHandler):
         server_version = "pcmon/1.0"
@@ -958,6 +992,9 @@ def make_handler(app: App):
                 if p == "/api/live":
                     with app.col.lock:
                         return self._json({"latest": app.col.latest, "buffer": list(app.col.live)})
+                if p == "/api/now":                    # lekki odczyt dla ikony w zasobniku
+                    with app.col.lock:
+                        return self._json({"latest": app.col.latest, "names": app.col.names})
                 if p == "/api/status":
                     return self._json(app.status())
                 if p == "/api/summary":
@@ -978,6 +1015,21 @@ def make_handler(app: App):
             u = urllib.parse.urlparse(self.path)
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(min(n, 65536)) if n else b""
+            if u.path == "/api/shutdown":
+                # ręczne zamknięcie - tylko z tego komputera; program NIE uruchamia się sam ponownie
+                if not is_loopback(self.client_address[0]):
+                    return self._json({"error": "zatrzymać można tylko z tego komputera"}, 403)
+                try:
+                    opts = json.loads(raw or b"{}")
+                except ValueError:
+                    opts = {}
+                self._json({"ok": True})
+                print("Zatrzymanie z dashboardu" + (" (razem z LibreHardwareMonitor)" if opts.get("stop_lhm") else ""))
+                if opts.get("stop_lhm"):
+                    stop_lhm_task()
+                if app.server is not None:
+                    threading.Thread(target=app.server.shutdown, daemon=True).start()
+                return
             if u.path != "/api/config":
                 return self._send(404, b'{"error":"not found"}')
             if not self._authorized(urllib.parse.parse_qs(u.query)):
@@ -1069,6 +1121,7 @@ def main():
     ap.add_argument("--new-token", action="store_true", help="wygeneruj nowy token dostępu")
     ap.add_argument("--demo", action="store_true", help="dane syntetyczne (test UI)")
     ap.add_argument("--open", action="store_true", help="otwórz przeglądarkę po starcie")
+    ap.add_argument("--no-tray", action="store_true", help="bez ikony z poborem w zasobniku (Windows)")
     ap.add_argument("--db", default=DB_PATH)
     ap.add_argument("--query", metavar="URL", help="odpytaj zdalny PC Monitor i zakończ")
     ap.add_argument("--token", default="", help="token do --query")
@@ -1092,15 +1145,23 @@ def main():
 
     store = Store(args.db)
     col = Collector(cfg, store, demo=args.demo)
+    app = App(cfg, store, col)
+    # Najpierw port, dopiero potem zbieranie danych: druga kopia programu nie może liczyć energii podwójnie.
+    try:
+        srv = Server((host, args.port), make_handler(app))
+    except OSError as e:
+        print(f"Port {args.port} jest zajęty - PC Monitor już działa (albo inny program używa portu): {e}")
+        sys.exit(3)
+    srv.daemon_threads = True
+    app.server = srv
     print("Źródła danych:", ", ".join(col.sources) or "BRAK (sprawdź README)")
     if not col.demo and not any(p.name != "os" for p in col.providers):
         print("Uwaga: brak czujników temperatury/mocy. Na Windows uruchom LibreHardwareMonitor "
               "z Remote Web Server (Options -> Remote Web Server -> Run), potem kliknij Zapisz w ustawieniach.")
     col.start()
-    app = App(cfg, store, col)
-    srv = ThreadingHTTPServer((host, args.port), make_handler(app))
-    srv.daemon_threads = True
-    local = f"http://127.0.0.1:{args.port}/" if exposed or host in ("0.0.0.0", "") else f"http://{host}:{args.port}/"
+    if not args.no_tray:
+        start_tray(args.port)
+    local =f"http://127.0.0.1:{args.port}/" if exposed or host in ("0.0.0.0", "") else f"http://{host}:{args.port}/"
     print(f"PC Monitor działa: {local}  (Ctrl+C aby zakończyć)")
     if exposed:
         tok = cfg["access_token"]
@@ -1117,7 +1178,8 @@ def main():
         pass
     finally:
         col.flush_now()
-        print("Zapisano dane. Do zobaczenia.")
+        srv.server_close()
+        print(f"Zatrzymano {dt.datetime.now():%Y-%m-%d %H:%M:%S}. Zapisano dane. Do zobaczenia.")
 
 
 if __name__ == "__main__":

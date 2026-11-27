@@ -335,6 +335,10 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-r
         <select name="shelly_gen"><option value="2">Gen2 / Plus / Gen3 / Gen4</option><option value="1">Gen1</option></select></label>
     </div>
     <p class="tiny" style="margin:0">Bez gniazdka pomiarowego suma = (CPU + GPU + reszta) / sprawność zasilacza + monitor. Zmiana parametrów działa od teraz — historia się nie zmienia.</p>
+    <div id="stopBox" style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--border);padding-top:12px">
+      <button type="button" class="btn" id="cfgStop" style="color:var(--critical-ink);white-space:nowrap">⏻ Zatrzymaj PC Monitor</button>
+      <span class="tiny">Wyłącza monitorowanie do następnego logowania albo kliknięcia ikony PC Monitor.</span>
+    </div>
     <div class="factions">
       <button class="btn" value="cancel" formnovalidate>Anuluj</button>
       <button class="btn primary" id="cfgSave" value="ok">Zapisz</button>
@@ -813,7 +817,23 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 $("cfgBtn").onclick = () => {
   const f = $("cfgForm");
   for (const [k, v] of Object.entries(CFG)) if (f.elements[k]) f.elements[k].value = v;
+  // zatrzymać można tylko komputer, na którym działa ta strona (serwer i tak odrzuci żądanie z sieci)
+  const isLocalHost = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  $("stopBox").style.display = (SEL === 0 && isLocalHost) ? "flex" : "none";
   $("cfg").showModal();
+};
+$("cfgStop").onclick = async () => {
+  if (!confirm("Zatrzymać PC Monitor?\n\nMonitorowanie i liczenie energii zostanie wyłączone (razem z LibreHardwareMonitor) do następnego logowania albo do kliknięcia ikony PC Monitor.")) return;
+  try {
+    await fetch(api("/api/shutdown"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stop_lhm: true }) });
+  } catch (e) {}
+  $("cfg").close();
+  if (ES) { ES.close(); ES = null; }
+  GEN++; STOPPED = true;
+  $("live").classList.remove("on"); $("liveTxt").textContent = "zatrzymany";
+  const w = $("warn");
+  w.innerHTML = "<b>PC Monitor został zatrzymany.</b> Uruchomi się sam po następnym zalogowaniu — albo wcześniej, gdy klikniesz ikonę <b>PC Monitor</b> (menu Start / pasek zadań).";
+  w.classList.add("show");
 };
 $("cfgForm").addEventListener("submit", async (e) => {
   if (e.submitter && e.submitter.value !== "ok") return;
@@ -826,8 +846,9 @@ $("cfgForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- przełączanie komputerów ---------- */
+let STOPPED = false;                          // po ręcznym zatrzymaniu nie pokazuj błędów połączenia
 function showError(err) {
-  if (String(err.message) === "stale") return;
+  if (STOPPED || String(err.message) === "stale") return;
   const w = $("warn");
   const where = TARGET.base || location.origin;
   w.innerHTML = String(err.message) === "401"
@@ -835,9 +856,9 @@ function showError(err) {
     : `<b>Nie można połączyć z ${esc(where)}.</b> Sprawdź, czy PC Monitor działa z opcją <code>--remote</code>, czy komputer jest włączony i czy zapora Windows przepuszcza port.`;
   w.classList.add("show");
 }
-const safe = (fn) => () => fn().catch(showError);
+const safe = (fn) => () => STOPPED ? null : fn().catch(showError);
 async function switchTo(i) {
-  GEN++; SEL = i; store.set("pcmon-sel", SEL); pickTarget(); renderHosts();
+  GEN++; STOPPED = false; SEL = i; store.set("pcmon-sel", SEL); pickTarget(); renderHosts();
   if (ES) { ES.close(); ES = null; }
   buf = []; [chPower, chTemp, chLoad, chBars, chHist].forEach(c => c.set([]));
   $("live").classList.remove("on"); $("liveTxt").textContent = "łączenie…";
@@ -887,7 +908,7 @@ $("hostForm").addEventListener("submit", async (e) => {
   setInterval(safe(loadEnergy), 5000);
   setInterval(safe(loadBars), 60000);
   setInterval(safe(loadHist), 60000);
-  setInterval(() => getJSON("/api/status").then(applyStatus).catch(() => {}), 30000);
+  setInterval(() => { if (!STOPPED) getJSON("/api/status").then(applyStatus).catch(() => {}); }, 30000);
 })();
 </script>
 </body>

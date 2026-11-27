@@ -164,6 +164,9 @@ try {
     Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -like '*pcmon.py*' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*tray.ps1*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Ok "gotowe"
 
     # 2. kopiuj aplikację (bez katalogu data - historia i token zostają)
@@ -172,7 +175,7 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'static') | Out-Null
     Copy-Item -Path (Join-Path $Src 'pcmon.py') -Destination $AppDir -Force
     Copy-Item -Path (Join-Path $Src 'static\index.html') -Destination (Join-Path $AppDir 'static') -Force
-    foreach ($f in @('uruchom.pyw', 'pcmonitor.ico', 'README.md', 'install.ps1', 'uninstall.ps1', 'INSTALUJ.bat', 'ODINSTALUJ.bat')) {
+    foreach ($f in @('uruchom.pyw', 'tray.ps1', 'pcmonitor.ico', 'README.md', 'install.ps1', 'uninstall.ps1', 'INSTALUJ.bat', 'ODINSTALUJ.bat')) {
         $p = Join-Path $Src $f
         if (Test-Path $p) { Copy-Item -Path $p -Destination $AppDir -Force }
     }
@@ -343,6 +346,11 @@ try {
     Write-Host ""
     Write-Host "IKONA NA PASKU ZADAŃ (Windows nie pozwala programom przypinać jej samodzielnie):" -ForegroundColor Yellow
     Write-Host "    Start -> wpisz 'PC Monitor' -> prawy klik -> 'Przypnij do paska zadań'" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "POBÓR OBOK ZEGARA/BATERII: Windows 11 chowa nowe ikony pod strzałką ^ przy zegarze." -ForegroundColor Yellow
+    Write-Host "    Ustawienia -> Personalizacja -> Pasek zadań -> Inne ikony zasobnika systemowego -> 'PC Monitor' / 'Windows PowerShell': Włącz" -ForegroundColor Yellow
+    Write-Host "    (albo przeciągnij ikonę z liczbą spod strzałki ^ na pasek)" -ForegroundColor Yellow
+    Write-Host "ZAMKNIĘCIE: prawy klik na ikonie z liczbą -> 'Zatrzymaj PC Monitor' (wróci po zalogowaniu lub kliknięciu ikony PC Monitor)." -ForegroundColor Yellow
 }
 catch {
     Write-Host ""
