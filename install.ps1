@@ -8,7 +8,7 @@
     3. Pobiera LibreHardwareMonitor (GitHub, najnowsze wydanie) i włącza jego Remote Web Server
     4. Dodaje autostart przy logowaniu (Harmonogram zadań; LHM z uprawnieniami admina bez okna UAC)
     5. Otwiera port 8787 w zaporze (tylko sieć prywatna + lokalna podsieć)
-    6. Uruchamia wszystko, tworzy skróty na pulpicie i otwiera dashboard
+    6. Uruchamia wszystko, tworzy skrót z ikoną (pulpit + menu Start) i otwiera dashboard
 
   Uruchom: dwuklik INSTALUJ.bat   (albo: powershell -ExecutionPolicy Bypass -File install.ps1)
   Parametr -LocalOnly: bez dostępu z sieci (bez reguły zapory i bez tokenu).
@@ -27,6 +27,7 @@ $LhmPort     = 8085
 $TaskLhm     = 'PC Monitor - LibreHardwareMonitor'
 $TaskSrv     = 'PC Monitor - serwer'
 $FwRuleName  = "PC Monitor $Port"
+$ShortcutName = 'PC Monitor.lnk'
 $Src         = $PSScriptRoot
 $Base        = Join-Path $env:LOCALAPPDATA 'PCMonitor'
 $AppDir      = Join-Path $Base 'app'
@@ -171,7 +172,7 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'static') | Out-Null
     Copy-Item -Path (Join-Path $Src 'pcmon.py') -Destination $AppDir -Force
     Copy-Item -Path (Join-Path $Src 'static\index.html') -Destination (Join-Path $AppDir 'static') -Force
-    foreach ($f in @('README.md', 'install.ps1', 'uninstall.ps1', 'INSTALUJ.bat', 'ODINSTALUJ.bat')) {
+    foreach ($f in @('uruchom.pyw', 'pcmonitor.ico', 'README.md', 'install.ps1', 'uninstall.ps1', 'INSTALUJ.bat', 'ODINSTALUJ.bat')) {
         $p = Join-Path $Src $f
         if (Test-Path $p) { Copy-Item -Path $p -Destination $AppDir -Force }
     }
@@ -245,6 +246,10 @@ try {
     $json = $cfg | ConvertTo-Json -Depth 3
     [IO.File]::WriteAllText($cfgFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 
+    # dane dla skrótu uruchamiającego (uruchom.pyw)
+    $launcher = @{ lhm = $(if ($lhmExe) { $lhmExe } else { '' }); server_args = @($(if ($LocalOnly) { @() } else { @('--remote') })) }
+    [IO.File]::WriteAllText((Join-Path $dataDir 'launcher.json'), ($launcher | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+
     # 6. autostart (Harmonogram zadań)
     Step "Autostart przy logowaniu"
     $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
@@ -290,12 +295,23 @@ try {
     if (Wait-Http "http://127.0.0.1:$Port/api/ping" 30) { Ok "PC Monitor działa: http://127.0.0.1:$Port/" }
     else { throw "PC Monitor nie wystartował - zobacz log: $(Join-Path $dataDir 'pcmon.log')" }
 
-    # 9. skróty na pulpicie + dane dostępu z sieci
-    Step "Skróty"
-    $desktop = [Environment]::GetFolderPath('Desktop')
-    $urlFile = Join-Path $desktop 'PC Monitor.url'
-    [IO.File]::WriteAllText($urlFile, "[InternetShortcut]`r`nURL=http://127.0.0.1:$Port/`r`n", [Text.Encoding]::ASCII)
-    Ok $urlFile
+    # 9. skróty z ikoną (pulpit + menu Start) + dane dostępu z sieci
+    Step "Skróty z ikoną"
+    $desktop   = [Environment]::GetFolderPath('Desktop')
+    $startMenu = [Environment]::GetFolderPath('Programs')          # menu Start -> Programy (bieżący użytkownik)
+    Remove-Item (Join-Path $desktop 'PC Monitor.url') -Force -ErrorAction SilentlyContinue   # stary skrót z v1
+    $wsh = New-Object -ComObject WScript.Shell
+    foreach ($dir in @($desktop, $startMenu)) {
+        $lnkPath = Join-Path $dir $ShortcutName
+        $lnk = $wsh.CreateShortcut($lnkPath)
+        $lnk.TargetPath       = $py.PythonW                          # pythonw = bez okna konsoli
+        $lnk.Arguments        = "`"$(Join-Path $AppDir 'uruchom.pyw')`""
+        $lnk.WorkingDirectory = $AppDir
+        $lnk.IconLocation     = "$(Join-Path $AppDir 'pcmonitor.ico'),0"
+        $lnk.Description      = 'Uruchom PC Monitor i otwórz dashboard'
+        $lnk.Save()
+        Ok $lnkPath
+    }
 
     if (-not $LocalOnly) {
         Start-Sleep -Seconds 1
@@ -324,6 +340,9 @@ try {
     Write-Host "GOTOWE. PC Monitor i LibreHardwareMonitor będą startować same po zalogowaniu." -ForegroundColor Green
     Write-Host "Aktualizacja: pobierz nową wersję i uruchom INSTALUJ.bat ponownie (historia zostaje)." -ForegroundColor Green
     Write-Host "Ustaw jeszcze cenę prądu: dashboard -> Ustawienia." -ForegroundColor Green
+    Write-Host ""
+    Write-Host "IKONA NA PASKU ZADAŃ (Windows nie pozwala programom przypinać jej samodzielnie):" -ForegroundColor Yellow
+    Write-Host "    Start -> wpisz 'PC Monitor' -> prawy klik -> 'Przypnij do paska zadań'" -ForegroundColor Yellow
 }
 catch {
     Write-Host ""

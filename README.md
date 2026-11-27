@@ -34,7 +34,10 @@ Instalator sam:
 | Aplikacja | kopiuje do `%LOCALAPPDATA%\PCMonitor\app` |
 | Autostart | zadania w Harmonogramie: LHM z uprawnieniami administratora (bez okna UAC), serwer bez okna (`pythonw`) |
 | Zapora | port 8787, tylko profil prywatny i lokalna podsieć; jeśli sieć jest „Publiczna”, pyta czy zmienić |
-| Na pulpicie | skrót „PC Monitor” i plik z linkiem + tokenem do dostępu z innego komputera |
+| Skrót z ikoną | **„PC Monitor”** na pulpicie i w menu Start — jedno kliknięcie uruchamia LHM i serwer (jeśli nie działają) i otwiera dashboard, bez okna konsoli |
+| Na pulpicie | dodatkowo plik z linkiem + tokenem do dostępu z innego komputera |
+
+**Ikona na pasku zadań:** Windows nie pozwala programom przypinać się samodzielnie ([Microsoft Learn](https://learn.microsoft.com/windows/configuration/taskbar/pinned-apps)), więc zrób to raz ręcznie: **Start → wpisz „PC Monitor” → prawy klik → Przypnij do paska zadań**.
 
 Instalacja bez dostępu z sieci: `powershell -ExecutionPolicy Bypass -File install.ps1 -LocalOnly`.
 Deinstalacja: **`ODINSTALUJ.bat`** (pyta, czy usunąć historię).

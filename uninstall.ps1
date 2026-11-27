@@ -21,8 +21,9 @@ Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" -ErrorAction Silentl
 Get-NetFirewallRule -DisplayName 'PC Monitor 8787' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Write-Host "usunięto regułę zapory"
 $desktop = [Environment]::GetFolderPath('Desktop')
-Remove-Item (Join-Path $desktop 'PC Monitor.url'), (Join-Path $desktop 'PC Monitor - dostep z sieci.txt') -Force -ErrorAction SilentlyContinue
-Write-Host "usunięto skróty z pulpitu"
+$startMenu = [Environment]::GetFolderPath('Programs')
+Remove-Item (Join-Path $desktop 'PC Monitor.url'), (Join-Path $desktop 'PC Monitor.lnk'), (Join-Path $startMenu 'PC Monitor.lnk'), (Join-Path $desktop 'PC Monitor - dostep z sieci.txt') -Force -ErrorAction SilentlyContinue
+Write-Host "usunięto skróty z pulpitu i menu Start (ikonę na pasku zadań odepnij ręcznie: prawy klik -> Odepnij)"
 
 $ans = Read-Host "Usunąć też historię zużycia energii i LibreHardwareMonitor z $Base ? (T/N)"
 if ($ans -match '^[TtYy]') {
