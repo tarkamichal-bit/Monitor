@@ -1,0 +1,4 @@
+# dane lokalne: baza energii i konfiguracja z tokenem dostępu
+data/
+__pycache__/
+*.pyc

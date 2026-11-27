@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC Monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z' fill='%23f2a600'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --ink: #191919;
+  --ink-2: #5f6368;
+  --ink-3: #8a8f96;
+  --grid: #e9eaec;
+  --axis: #c2c2c2;
+  --border: rgba(11,11,11,.08);
+  --s-total: #257de0;
+  --s-cpu: #f47230;
+  --s-gpu: #00b894;
+  --s-rest: #b4b8be;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --good-ink: #006c10; --warning-ink: #8a5a00; --serious-ink: #a8481b; --critical-ink: #b3261e;
+  --accent: #257de0;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0c0e11; --surface: #14171c; --surface-2: #1a1e24;
+    --ink: #eceef1; --ink-2: #a3a9b1; --ink-3: #737a83;
+    --grid: #262a31; --axis: #3d434b; --border: rgba(255,255,255,.07);
+    --s-total: #338ced; --s-cpu: #e76624; --s-gpu: #00a888; --s-rest: #5b616a;
+    --good-ink: #53c556; --warning-ink: #fbb315; --serious-ink: #f18a59; --critical-ink: #ff6b6b;
+    --accent: #338ced; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0c0e11; --surface: #14171c; --surface-2: #1a1e24;
+  --ink: #eceef1; --ink-2: #a3a9b1; --ink-3: #737a83;
+  --grid: #262a31; --axis: #3d434b; --border: rgba(255,255,255,.07);
+  --s-total: #338ced; --s-cpu: #e76624; --s-gpu: #00a888; --s-rest: #5b616a;
+  --good-ink: #53c556; --warning-ink: #fbb315; --serious-ink: #f18a59; --critical-ink: #ff6b6b;
+  --accent: #338ced; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
+.brand svg { width: 26px; height: 26px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 600; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.live.on .dot { background: var(--good); box-shadow: 0 0 0 0 rgba(10,172,35,.5); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(10,172,35,0); } 100% { box-shadow: 0 0 0 0 rgba(10,172,35,0); } }
+button.icon, .seg button, .btn {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+button.icon:hover, .btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+
+.grid { display: grid; gap: 14px; }
+.hero { grid-template-columns: 1.25fr 1fr 1fr 1.1fr; }
+.charts3 { grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
+.two { grid-template-columns: 1.6fr 1fr; margin-top: 14px; }
+@media (max-width: 1100px) { .hero { grid-template-columns: 1fr 1fr; } .charts3 { grid-template-columns: 1fr; } .two { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .hero { grid-template-columns: 1fr; } }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.card h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.card h2 .sub { font-weight: 400; color: var(--ink-3); margin-left: auto; font-size: 12px; text-align: right; }
+.big { font-size: 46px; font-weight: 650; letter-spacing: -.02em; line-height: 1.05; }
+.big small { font-size: 18px; font-weight: 500; color: var(--ink-2); margin-left: 4px; }
+.mid { font-size: 28px; font-weight: 650; letter-spacing: -.01em; line-height: 1.1; }
+.mid small { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+.muted { color: var(--ink-2); }
+.tiny { font-size: 12px; color: var(--ink-3); }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--border); }
+.split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 14px 0 8px; background: var(--surface-2); }
+.split span { display: block; height: 100%; transition: width .6s ease; border-radius: 2px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.legend b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.dev { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: center; }
+.ring { position: relative; width: 112px; height: 112px; }
+.ring svg { transform: rotate(-90deg); }
+.ring .val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring .val b { font-size: 26px; font-weight: 650; line-height: 1; }
+.ring .val span { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.ring circle { transition: stroke-dashoffset .6s ease; }
+.kv { display: grid; gap: 8px; }
+.kv .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.kv .row .k { color: var(--ink-2); font-size: 12px; }
+.kv .row .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kv .row .v small { font-size: 12px; color: var(--ink-2); font-weight: 500; margin-left: 2px; }
+.status { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-good { color: var(--good-ink); } .st-warning { color: var(--warning-ink); }
+.st-serious { color: var(--serious-ink); } .st-critical { color: var(--critical-ink); }
+.devname { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 10px; }
+
+.chartbox { position: relative; height: 190px; }
+.chartbox.tall { height: 270px; }
+canvas { display: block; width: 100%; height: 100%; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 5; min-width: 130px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 9px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18);
+  opacity: 0; transition: opacity .08s;
+}
+.tip .t { color: var(--ink-2); margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.tip .r i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+.tip .r b { font-weight: 600; }
+
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; font-size: 12px; color: var(--ink-2); border-radius: 7px; }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.toolbar h2 { margin: 0; }
+.toolbar .spacer { flex: 1; }
+
+.energy { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.etile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px; }
+.etile .l { font-size: 12px; color: var(--ink-2); display: flex; justify-content: space-between; gap: 6px; }
+.etile .kwh { font-size: 22px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.etile .kwh small { font-size: 12px; font-weight: 500; color: var(--ink-2); margin-left: 2px; }
+.etile .cost { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.etile .meta { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.etile.accent { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.note { margin-top: 14px; font-size: 12px; color: var(--ink-3); }
+.warnbox { display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent); background: color-mix(in srgb, var(--warning) 10%, var(--surface)); font-size: 13px; }
+.warnbox.show { display: block; }
+
+dialog { border: 1px solid var(--border); border-radius: 14px; padding: 0; background: var(--surface); color: var(--ink); width: min(520px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog form { padding: 18px; display: grid; gap: 12px; }
+dialog h3 { margin: 0 0 4px; font-size: 16px; }
+label.f { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
+label.f input, label.f select { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface-2); color: var(--ink); }
+.frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.factions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.hostpick { display: flex; gap: 4px; align-items: center; }
+.hostpick select { font: inherit; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; max-width: 220px; }
+.hostpick button { padding: 6px 9px; }
+code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#f2a600"/></svg>
+      PC Monitor
+    </div>
+    <div class="hostpick">
+      <select id="hostSel" title="Który komputer monitorować" aria-label="Komputer"></select>
+      <button class="icon" id="hostAdd" title="Dodaj komputer z sieci">＋</button>
+      <button class="icon" id="hostDel" title="Usuń wybrany komputer z listy">✕</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <span class="live" id="live"><span class="dot"></span><span id="liveTxt">łączenie…</span></span>
+    <button class="icon" id="themeBtn" title="Motyw jasny/ciemny" aria-label="Przełącz motyw"><svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    <button class="icon" id="cfgBtn" title="Ustawienia">⚙ Ustawienia</button>
+  </header>
+
+  <div class="warnbox" id="warn"></div>
+
+  <section class="grid hero">
+    <div class="card">
+      <h2>Pobór mocy teraz <span class="sub" id="pwrSrc"></span></h2>
+      <div class="big" id="pwrNow">–<small>W</small></div>
+      <div class="split" id="pwrSplit" aria-hidden="true">
+        <span style="background:var(--s-cpu)"></span><span style="background:var(--s-gpu)"></span><span style="background:var(--s-rest)"></span>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--s-cpu)"></i>CPU <b id="lgCpu">–</b></span>
+        <span><i style="background:var(--s-gpu)"></i>GPU <b id="lgGpu">–</b></span>
+        <span><i style="background:var(--s-rest)"></i>Reszta + straty <b id="lgRest">–</b></span>
+      </div>
+      <div class="tiny" style="margin-top:10px" id="pwrCost">–</div>
+    </div>
+
+    <div class="card">
+      <h2>Procesor <span class="sub" id="cpuStatus"></span></h2>
+      <div class="dev">
+        <div class="ring" id="cpuRing"></div>
+        <div class="kv">
+          <div class="row"><span class="k">Temperatura</span><span class="v" id="cpuT">–<small>°C</small></span></div>
+          <div class="row"><span class="k">Moc</span><span class="v" id="cpuW">–<small>W</small></span></div>
+          <div class="row"><span class="k">Maks. dziś</span><span class="v" id="cpuMax" style="font-size:15px">–<small>°C</small></span></div>
+        </div>
+      </div>
+      <div class="devname" id="cpuName">–</div>
+    </div>
+
+    <div class="card">
+      <h2>Karta graficzna <span class="sub" id="gpuStatus"></span></h2>
+      <div class="dev">
+        <div class="ring" id="gpuRing"></div>
+        <div class="kv">
+          <div class="row"><span class="k">Temperatura</span><span class="v" id="gpuT">–<small>°C</small></span></div>
+          <div class="row"><span class="k">Moc</span><span class="v" id="gpuW">–<small>W</small></span></div>
+          <div class="row"><span class="k">Maks. dziś</span><span class="v" id="gpuMax" style="font-size:15px">–<small>°C</small></span></div>
+        </div>
+      </div>
+      <div class="devname" id="gpuName">–</div>
+    </div>
+
+    <div class="card">
+      <h2>Dziś <span class="sub" id="todayDate"></span></h2>
+      <div class="big" id="todayKwh">–<small>kWh</small></div>
+      <div class="mid" style="margin-top:8px" id="todayCost">–</div>
+      <div class="tiny" style="margin-top:10px" id="todayMeta">–</div>
+    </div>
+  </section>
+
+  <section class="grid charts3">
+    <div class="card">
+      <h2>Moc na żywo <span class="sub">ostatnie 10 min</span></h2>
+      <div class="legend" style="margin-bottom:6px">
+        <span><i style="background:var(--s-total)"></i>Całość</span>
+        <span><i style="background:var(--s-cpu)"></i>CPU</span>
+        <span><i style="background:var(--s-gpu)"></i>GPU</span>
+      </div>
+      <div class="chartbox" id="chPower"></div>
+    </div>
+    <div class="card">
+      <h2>Temperatura <span class="sub">ostatnie 10 min</span></h2>
+      <div class="legend" style="margin-bottom:6px">
+        <span><i style="background:var(--s-cpu)"></i>CPU</span>
+        <span><i style="background:var(--s-gpu)"></i>GPU</span>
+      </div>
+      <div class="chartbox" id="chTemp"></div>
+    </div>
+    <div class="card">
+      <h2>Obciążenie <span class="sub">ostatnie 10 min</span></h2>
+      <div class="legend" style="margin-bottom:6px">
+        <span><i style="background:var(--s-cpu)"></i>CPU</span>
+        <span><i style="background:var(--s-gpu)"></i>GPU</span>
+      </div>
+      <div class="chartbox" id="chLoad"></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:14px">
+    <div class="toolbar"><h2>Zużycie energii i koszty</h2><span class="spacer"></span><span class="tiny" id="priceInfo"></span></div>
+    <div class="energy" id="energy"></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="toolbar">
+        <h2>Zużycie energii</h2>
+        <span class="spacer"></span>
+        <div class="seg" id="barSeg">
+          <button data-v="day">Dziś (godz.)</button>
+          <button data-v="month" class="on">Miesiąc (dni)</button>
+          <button data-v="30d">30 dni</button>
+          <button data-v="year">Rok</button>
+        </div>
+      </div>
+      <div class="legend" style="margin-bottom:6px">
+        <span><i style="background:var(--s-cpu)"></i>CPU</span>
+        <span><i style="background:var(--s-gpu)"></i>GPU</span>
+        <span><i style="background:var(--s-rest)"></i>Reszta + straty</span>
+        <span class="tiny" id="barSum" style="margin-left:auto"></span>
+      </div>
+      <div class="chartbox tall" id="chBars"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <h2>Historia</h2>
+        <span class="spacer"></span>
+        <div class="seg" id="histMetric">
+          <button data-v="power" class="on">Moc</button>
+          <button data-v="temp">Temp.</button>
+          <button data-v="load">Obc.</button>
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:-4px">
+        <div class="seg" id="histRange">
+          <button data-v="1h">1 h</button>
+          <button data-v="6h">6 h</button>
+          <button data-v="24h" class="on">24 h</button>
+          <button data-v="7d">7 dni</button>
+          <button data-v="30d">30 dni</button>
+        </div>
+      </div>
+      <div class="legend" id="histLegend" style="margin-bottom:6px"></div>
+      <div class="chartbox" id="chHist" style="height:218px"></div>
+    </div>
+  </section>
+
+  <p class="note" id="footNote"></p>
+</div>
+
+<dialog id="cfg">
+  <form method="dialog" id="cfgForm">
+    <h3>Ustawienia</h3>
+    <div class="frow">
+      <label class="f">Cena energii (brutto, z dystrybucją) za kWh
+        <input name="price_per_kwh" type="number" step="0.0001" min="0"></label>
+      <label class="f">Waluta
+        <input name="currency" maxlength="6"></label>
+    </div>
+    <div class="frow">
+      <label class="f">Reszta zestawu (płyta, RAM, dyski, wentylatory) [W]
+        <input name="rest_of_system_w" type="number" step="1" min="0"></label>
+      <label class="f">Sprawność zasilacza (0.5–1.0)
+        <input name="psu_efficiency" type="number" step="0.01" min="0.5" max="1"></label>
+    </div>
+    <label class="f">Monitor(y) — stały pobór doliczany do sumy [W] (0 = nie doliczaj)
+      <input name="include_monitor_w" type="number" step="1" min="0"></label>
+    <label class="f">LibreHardwareMonitor — adres data.json
+      <input name="lhm_url" placeholder="http://127.0.0.1:8085/data.json"></label>
+    <div class="frow">
+      <label class="f">Gniazdko Shelly (opcjonalnie) — adres
+        <input name="shelly_url" placeholder="http://192.168.1.50"></label>
+      <label class="f">Generacja Shelly
+        <select name="shelly_gen"><option value="2">Gen2 / Plus / Gen3 / Gen4</option><option value="1">Gen1</option></select></label>
+    </div>
+    <p class="tiny" style="margin:0">Bez gniazdka pomiarowego suma = (CPU + GPU + reszta) / sprawność zasilacza + monitor. Zmiana parametrów działa od teraz — historia się nie zmienia.</p>
+    <div class="factions">
+      <button class="btn" value="cancel" formnovalidate>Anuluj</button>
+      <button class="btn primary" id="cfgSave" value="ok">Zapisz</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="hostDlg">
+  <form method="dialog" id="hostForm">
+    <h3>Dodaj komputer z sieci</h3>
+    <p class="tiny" style="margin:0">Na monitorowanym komputerze uruchom <code>python pcmon.py --remote</code> — w konsoli wypisze adres i token.</p>
+    <label class="f">Nazwa (dowolna)
+      <input name="name" placeholder="np. PC w salonie"></label>
+    <label class="f">Adres
+      <input name="base" placeholder="http://192.168.1.20:8787" required></label>
+    <label class="f">Token
+      <input name="token" placeholder="z konsoli monitorowanego PC" autocomplete="off"></label>
+    <p class="tiny" id="hostTest" style="margin:0"></p>
+    <div class="factions">
+      <button class="btn" value="cancel" formnovalidate>Anuluj</button>
+      <button class="btn primary" value="ok">Dodaj i przełącz</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+/* ---------- wybór komputera (lokalny serwer lub zdalny agent w LAN) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+(function takeTokenFromUrl() {               // http://IP:8787/?token=XYZ -> zapamiętaj, usuń z paska adresu
+  const u = new URL(location.href), t = u.searchParams.get("token");
+  if (t) { store.set("pcmon-self-token", t); u.searchParams.delete("token"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+})();
+let MACHINES = store.get("pcmon-machines", []);
+let SEL = store.get("pcmon-sel", 0);
+const TARGET = { base: "", token: "" };
+let GEN = 0;                                  // unieważnia odpowiedzi po przełączeniu komputera
+function pickTarget() {
+  if (SEL > MACHINES.length) SEL = 0;
+  const m = SEL === 0 ? { base: "", token: store.get("pcmon-self-token", "") } : MACHINES[SEL - 1];
+  TARGET.base = (m.base || "").replace(/\/+$/, ""); TARGET.token = m.token || "";
+}
+function api(p) {
+  const u = TARGET.base + p;
+  return TARGET.token ? u + (u.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TARGET.token) : u;
+}
+async function getJSON(p, opt) {
+  const g = GEN;
+  const r = await fetch(api(p), opt);
+  if (g !== GEN) throw new Error("stale");
+  if (r.status === 401) throw new Error("401");
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function renderHosts() {
+  const sel = $("hostSel");
+  sel.innerHTML = [`<option value="0">🖥 Ten serwer</option>`]
+    .concat(MACHINES.map((m, i) => `<option value="${i + 1}">🌐 ${esc(m.name || m.base)}</option>`)).join("");
+  sel.value = String(SEL);
+  $("hostDel").style.display = SEL === 0 ? "none" : "";
+}
+const nf = (d) => new Intl.NumberFormat("pl-PL", { minimumFractionDigits: d, maximumFractionDigits: d });
+const F0 = nf(0), F1 = nf(1), F2 = nf(2), F3 = nf(3);
+const fmt = (v, f = F0) => (v == null || isNaN(v)) ? "–" : f.format(v);
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let CFG = { currency: "zł", price_per_kwh: 1 };
+let STATUS = null;
+
+/* ---------- motyw ---------- */
+(function () {
+  let t = null;
+  try { t = localStorage.getItem("pcmon-theme"); } catch (e) {}
+  if (t) document.documentElement.setAttribute("data-theme", t);
+  $("themeBtn").onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const nx = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", nx);
+    try { localStorage.setItem("pcmon-theme", nx); } catch (e) {}
+    redrawAll();
+  };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => redrawAll());
+})();
+
+/* ---------- status temperatury ---------- */
+function tempStatus(t, kind) {
+  if (t == null) return null;
+  const lim = kind === "gpu" ? [70, 83, 90] : [70, 85, 95];
+  if (t < lim[0]) return ["good", "w normie"];
+  if (t < lim[1]) return ["warning", "ciepło"];
+  if (t < lim[2]) return ["serious", "gorąco"];
+  return ["critical", "krytycznie"];
+}
+
+/* ---------- pierścień obciążenia ---------- */
+function ring(el, colorVar) {
+  const R = 48, C = 2 * Math.PI * R;
+  el.innerHTML = `<svg width="112" height="112" viewBox="0 0 112 112">
+    <circle cx="56" cy="56" r="${R}" fill="none" stroke="var(--grid)" stroke-width="10"/>
+    <circle class="fg" cx="56" cy="56" r="${R}" fill="none" stroke="var(${colorVar})" stroke-width="10"
+      stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
+    <div class="val"><b>–</b><span>obciążenie</span></div>`;
+  const fg = el.querySelector(".fg"), b = el.querySelector("b");
+  return (v) => {
+    const p = v == null ? 0 : Math.max(0, Math.min(100, v));
+    fg.style.strokeDashoffset = C * (1 - p / 100);
+    b.textContent = v == null ? "–" : F0.format(v) + "%";
+  };
+}
+const cpuRing = ring($("cpuRing"), "--s-cpu");
+const gpuRing = ring($("gpuRing"), "--s-gpu");
+
+/* ---------- wykres liniowy (canvas, hover) ---------- */
+function niceTicks(min, max, n = 4) {
+  if (max - min < 1e-9) max = min + 1;
+  const span = max - min, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || raw;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const t = []; for (let v = lo; v <= hi + step / 2; v += step) t.push(+v.toFixed(6));
+  return t;
+}
+function setupCanvas(box) {
+  const cv = document.createElement("canvas");
+  const tip = document.createElement("div"); tip.className = "tip";
+  box.append(cv, tip);
+  return { cv, tip };
+}
+function sizeCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W: r.width, H: r.height };
+}
+
+class LineChart {
+  constructor(box, o) {
+    Object.assign(this, { series: [], unit: "", yMin: 0, yMaxMin: 10, gap: 5, xFmt: null, dec: F0 }, o);
+    ({ cv: this.cv, tip: this.tip } = setupCanvas(box));
+    this.box = box; this.data = []; this.hover = null;
+    this.cv.addEventListener("mousemove", (e) => { this.hover = e.offsetX; this.draw(); });
+    this.cv.addEventListener("mouseleave", () => { this.hover = null; this.draw(); });
+    new ResizeObserver(() => this.draw()).observe(box);
+  }
+  set(data) { this.data = data; this.draw(); }
+  draw() {
+    const { ctx, W, H } = sizeCanvas(this.cv);
+    const P = { l: 42, r: 10, t: 8, b: 22 };
+    const d = this.data, ser = this.series;
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = "11px system-ui, -apple-system, Segoe UI, sans-serif";
+    if (!d.length) {
+      ctx.fillStyle = css("--ink-3"); ctx.textAlign = "center";
+      ctx.fillText("brak danych", W / 2, H / 2); this.tip.style.opacity = 0; return;
+    }
+    let lo = this.yMin, hi = -Infinity;
+    for (const p of d) for (const s of ser) { const v = p[s.key]; if (v != null) { hi = Math.max(hi, v); if (this.yMin == null) lo = Math.min(lo ?? v, v); } }
+    if (!isFinite(hi)) hi = this.yMaxMin;
+    hi = Math.max(hi * 1.08, this.yMaxMin); if (this.yMaxFix) hi = this.yMaxFix;
+    if (lo == null) lo = 0;
+    const ticks = niceTicks(lo, hi, 4); const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+    const x0 = this.xMin ?? d[0].t, x1 = this.xMax ?? d[d.length - 1].t;
+    const X = (t) => P.l + (W - P.l - P.r) * ((t - x0) / Math.max(1, x1 - x0));
+    const Y = (v) => H - P.b - (H - P.t - P.b) * ((v - y0) / (y1 - y0));
+    // siatka + oś Y
+    ctx.lineWidth = 1; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (const tv of ticks) {
+      const y = Math.round(Y(tv)) + .5;
+      ctx.strokeStyle = tv === y0 ? css("--axis") : css("--grid");
+      ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(W - P.r, y); ctx.stroke();
+      ctx.fillStyle = css("--ink-3"); ctx.fillText(F0.format(tv) + (this.unit === "%" ? "%" : ""), P.l - 6, y);
+    }
+    // oś X
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const nx = Math.max(2, Math.floor((W - P.l - P.r) / 90));
+    for (let i = 0; i <= nx; i++) {
+      const t = x0 + (x1 - x0) * i / nx; const x = X(t);
+      ctx.fillStyle = css("--ink-3");
+      ctx.textAlign = i === 0 ? "left" : i === nx ? "right" : "center";
+      ctx.fillText(this.xFmt(t), x, H - P.b + 6);
+    }
+    // linie
+    for (const s of ser) {
+      ctx.strokeStyle = css(s.color); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.beginPath(); let pen = false, prevT = null;
+      for (const p of d) {
+        const v = p[s.key];
+        if (v == null || (prevT != null && p.t - prevT > this.gap)) { pen = false; }
+        if (v != null) { const x = X(p.t), y = Y(v); pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; }
+        prevT = p.t;
+      }
+      ctx.stroke();
+      if (s.fill) {
+        // delikatne wypełnienie pod pierwszą serią
+        ctx.save(); ctx.globalAlpha = .08; ctx.fillStyle = css(s.color);
+        ctx.beginPath(); let started = false, lastX = 0, firstX = 0, prevT2 = null;
+        const close = () => { if (started) { ctx.lineTo(lastX, Y(y0)); ctx.lineTo(firstX, Y(y0)); ctx.closePath(); } started = false; };
+        for (const p of d) {
+          const v = p[s.key];
+          if (v == null || (prevT2 != null && p.t - prevT2 > this.gap)) close();
+          if (v != null) { const x = X(p.t); if (!started) { ctx.moveTo(x, Y(y0)); ctx.lineTo(x, Y(v)); firstX = x; started = true; } else ctx.lineTo(x, Y(v)); lastX = x; }
+          prevT2 = p.t;
+        }
+        close(); ctx.fill(); ctx.restore();
+      }
+    }
+    // hover: crosshair + kropki + tooltip
+    if (this.hover == null) { this.tip.style.opacity = 0; return; }
+    let best = null, bd = Infinity;
+    for (const p of d) { const dd = Math.abs(X(p.t) - this.hover); if (dd < bd) { bd = dd; best = p; } }
+    if (!best || bd > 40) { this.tip.style.opacity = 0; return; }
+    const hx = Math.round(X(best.t)) + .5;
+    ctx.strokeStyle = css("--axis"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hx, P.t); ctx.lineTo(hx, H - P.b); ctx.stroke();
+    let rows = "";
+    for (const s of ser) {
+      const v = best[s.key]; if (v == null) continue;
+      ctx.fillStyle = css(s.color); ctx.strokeStyle = css("--surface"); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hx, Y(v), 4, 0, 7); ctx.fill(); ctx.stroke();
+      rows += `<div class="r"><span><i style="background:var(${s.color})"></i>${s.label}</span><b>${this.dec.format(v)} ${this.unit}</b></div>`;
+    }
+    this.tip.innerHTML = `<div class="t">${this.tipFmt ? this.tipFmt(best.t) : this.xFmt(best.t)}</div>${rows}`;
+    this.tip.style.opacity = 1;
+    const tw = this.tip.offsetWidth;
+    this.tip.style.left = (hx + 12 + tw > W ? hx - tw - 12 : hx + 12) + "px";
+    this.tip.style.top = "6px";
+  }
+}
+
+/* ---------- wykres słupkowy skumulowany ---------- */
+class StackBars {
+  constructor(box) {
+    ({ cv: this.cv, tip: this.tip } = setupCanvas(box));
+    this.items = []; this.hover = null; this.hit = [];
+    this.cv.addEventListener("mousemove", (e) => { this.hover = [e.offsetX, e.offsetY]; this.draw(); });
+    this.cv.addEventListener("mouseleave", () => { this.hover = null; this.draw(); });
+    new ResizeObserver(() => this.draw()).observe(box);
+  }
+  set(items, mode) { this.items = items; this.mode = mode; this.draw(); }
+  draw() {
+    const { ctx, W, H } = sizeCanvas(this.cv);
+    const P = { l: 46, r: 8, t: 8, b: 24 };
+    const it = this.items; ctx.clearRect(0, 0, W, H);
+    ctx.font = "11px system-ui, -apple-system, Segoe UI, sans-serif";
+    if (!it.length) return;
+    const hiRaw = Math.max(...it.map(i => i.kwh), 0.01);
+    const ticks = niceTicks(0, hiRaw * 1.05, 4); const y1 = ticks[ticks.length - 1];
+    const Y = (v) => H - P.b - (H - P.t - P.b) * (v / y1);
+    const dec = y1 < 0.1 ? F3 : y1 < 2 ? F2 : F1;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+    for (const tv of ticks) {
+      const y = Math.round(Y(tv)) + .5;
+      ctx.strokeStyle = tv === 0 ? css("--axis") : css("--grid");
+      ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(W - P.r, y); ctx.stroke();
+      ctx.fillStyle = css("--ink-3"); ctx.fillText(dec.format(tv), P.l - 6, y);
+    }
+    ctx.save(); ctx.translate(10, P.t + (H - P.t - P.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center"; ctx.fillText("kWh", 0, 0); ctx.restore();
+    const n = it.length, slot = (W - P.l - P.r) / n, bw = Math.max(3, Math.min(34, slot * 0.68));
+    const every = Math.ceil(n / Math.max(1, Math.floor((W - P.l - P.r) / 34)));
+    this.hit = []; let hov = null;
+    it.forEach((d, i) => {
+      const cx = P.l + slot * (i + .5), x = cx - bw / 2;
+      const rest = Math.max(0, d.kwh - d.kwh_cpu - d.kwh_gpu);
+      const segs = [[d.kwh_cpu, "--s-cpu"], [d.kwh_gpu, "--s-gpu"], [rest, "--s-rest"]].filter(s => s[0] > 0);
+      let base = 0;
+      const isH = this.hover && this.hover[0] >= cx - slot / 2 && this.hover[0] < cx + slot / 2;
+      if (isH) { hov = { d, cx }; ctx.fillStyle = css("--grid"); ctx.globalAlpha = .5; ctx.fillRect(cx - slot / 2, P.t, slot, H - P.t - P.b); ctx.globalAlpha = 1; }
+      segs.forEach(([v, c], si) => {
+        const yTop = Y(base + v), yBot = Y(base);
+        const top = si === segs.length - 1;
+        const h = Math.max(0, yBot - yTop - (si > 0 ? 2 : 0));       // 2 px odstępu między segmentami
+        ctx.fillStyle = css(c);
+        roundRect(ctx, x, yTop, bw, h, top ? Math.min(4, bw / 2, h) : 0);
+        base += v;
+      });
+      if (i % every === 0 || i === n - 1) {
+        ctx.fillStyle = css("--ink-3"); ctx.textAlign = "center"; ctx.textBaseline = "top";
+        ctx.fillText(d.label, cx, H - P.b + 6);
+      }
+    });
+    if (!hov) { this.tip.style.opacity = 0; return; }
+    const d = hov.d, rest = Math.max(0, d.kwh - d.kwh_cpu - d.kwh_gpu);
+    const kd = d.kwh < 1 ? F3 : F2;
+    this.tip.innerHTML = `<div class="t">${tipLabel(d.key, this.mode)}</div>
+      <div class="r"><span>Razem</span><b>${kd.format(d.kwh)} kWh</b></div>
+      <div class="r"><span><i style="background:var(--s-cpu)"></i>CPU</span><b>${kd.format(d.kwh_cpu)}</b></div>
+      <div class="r"><span><i style="background:var(--s-gpu)"></i>GPU</span><b>${kd.format(d.kwh_gpu)}</b></div>
+      <div class="r"><span><i style="background:var(--s-rest)"></i>Reszta</span><b>${kd.format(rest)}</b></div>
+      <div class="r"><span>Koszt</span><b>${F2.format(d.cost)} ${CFG.currency}</b></div>
+      <div class="r"><span>Czas pracy</span><b>${hoursFmt(d.hours_on)}</b></div>`;
+    this.tip.style.opacity = 1;
+    const tw = this.tip.offsetWidth;
+    this.tip.style.left = (hov.cx + 14 + tw > W ? hov.cx - tw - 14 : hov.cx + 14) + "px";
+    this.tip.style.top = "6px";
+  }
+}
+function roundRect(ctx, x, y, w, h, r) {
+  if (h <= 0) return;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h);
+  ctx.closePath(); ctx.fill();
+}
+const MONTHS = ["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"];
+function tipLabel(key, mode) {
+  if (mode === "day") return `Dziś, ${key.slice(11)}:00–${String((+key.slice(11) + 1) % 24).padStart(2, "0")}:00`;
+  if (mode === "year") return `${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`;
+  const d = new Date(key + "T12:00:00");
+  return d.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
+}
+function hoursFmt(h) {
+  if (h == null) return "–";
+  const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+const tHMS = (t) => new Date(t * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const tHM = (t) => new Date(t * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+const tDHM = (t) => new Date(t * 1000).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const tD = (t) => new Date(t * 1000).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" });
+
+/* ---------- instancje wykresów ---------- */
+const S_TOTAL = { key: "total_w", label: "Całość", color: "--s-total", fill: true };
+const S_CPU_W = { key: "cpu_w", label: "CPU", color: "--s-cpu" };
+const S_GPU_W = { key: "gpu_w", label: "GPU", color: "--s-gpu" };
+const chPower = new LineChart($("chPower"), { series: [S_TOTAL, S_CPU_W, S_GPU_W], unit: "W", yMaxMin: 50, xFmt: tHM, tipFmt: tHMS });
+const chTemp = new LineChart($("chTemp"), { series: [{ key: "cpu_t", label: "CPU", color: "--s-cpu" }, { key: "gpu_t", label: "GPU", color: "--s-gpu" }],
+  unit: "°C", yMin: 20, yMaxMin: 60, xFmt: tHM, tipFmt: tHMS, dec: F1 });
+const chLoad = new LineChart($("chLoad"), { series: [{ key: "cpu_l", label: "CPU", color: "--s-cpu" }, { key: "gpu_l", label: "GPU", color: "--s-gpu" }],
+  unit: "%", yMin: 0, yMaxMin: 100, yMaxFix: 100, xFmt: tHM, tipFmt: tHMS });
+const chBars = new StackBars($("chBars"));
+const chHist = new LineChart($("chHist"), { series: [], unit: "W", yMaxMin: 50, xFmt: tHM, tipFmt: tDHM });
+
+function redrawAll() { [chPower, chTemp, chLoad, chBars, chHist].forEach(c => c.draw()); }
+
+/* ---------- dane na żywo ---------- */
+let buf = [];
+let todayKwhBase = null;
+function onSample(s) {
+  buf.push(s); const cut = s.t - 600; while (buf.length && buf[0].t < cut) buf.shift();
+  const live = { xMin: s.t - 600, xMax: s.t };
+  for (const c of [chPower, chTemp, chLoad]) Object.assign(c, live);
+  chPower.set(buf); chTemp.set(buf); chLoad.set(buf);
+  renderNow(s);
+}
+function renderNow(s) {
+  $("pwrNow").innerHTML = `${fmt(s.total_w)}<small>W</small>`;
+  const eff = +CFG.psu_efficiency || 0.9;
+  const cpu = s.cpu_w || 0, gpu = s.gpu_w || 0, tot = s.total_w || 0;
+  const rest = Math.max(0, tot - cpu - gpu);
+  const sp = $("pwrSplit").children;
+  if (tot > 0) { sp[0].style.width = (cpu / tot * 100) + "%"; sp[1].style.width = (gpu / tot * 100) + "%"; sp[2].style.width = (rest / tot * 100) + "%"; }
+  $("lgCpu").textContent = s.cpu_w == null ? "–" : F0.format(cpu) + " W";
+  $("lgGpu").textContent = s.gpu_w == null ? "–" : F0.format(gpu) + " W";
+  $("lgRest").textContent = s.total_w == null ? "–" : F0.format(rest) + " W";
+  $("pwrSrc").innerHTML = s.measured ? `<span class="badge">⚡ pomiar z gniazdka</span>` : `<span class="badge" title="CPU + GPU z czujników, reszta i sprawność zasilacza z ustawień">≈ szacunek</span>`;
+  const price = +CFG.price_per_kwh || 0;
+  $("pwrCost").textContent = s.total_w == null ? "Brak czujników mocy — patrz ustawienia / README."
+    : `Przy tym poborze: ${F2.format(tot / 1000 * price)} ${CFG.currency}/h · ${F2.format(tot / 1000 * 24 * price)} ${CFG.currency}/dobę`;
+  cpuRing(s.cpu_l); gpuRing(s.gpu_l);
+  $("cpuT").innerHTML = `${fmt(s.cpu_t, F1)}<small>°C</small>`;
+  $("gpuT").innerHTML = `${fmt(s.gpu_t, F1)}<small>°C</small>`;
+  $("cpuW").innerHTML = `${fmt(s.cpu_w)}<small>W</small>`;
+  $("gpuW").innerHTML = `${fmt(s.gpu_w)}<small>W</small>`;
+  for (const [k, id] of [["cpu", "cpuStatus"], ["gpu", "gpuStatus"]]) {
+    const st = tempStatus(s[k + "_t"], k);
+    $(id).innerHTML = st ? `<span class="status st-${st[0]}">${st[1]}</span>` : "";
+  }
+  document.title = s.total_w != null ? `${F0.format(s.total_w)} W · PC Monitor` : "PC Monitor";
+}
+let ES = null;
+function connect() {
+  if (ES) ES.close();
+  const es = ES = new EventSource(api("/api/stream"));
+  es.onopen = () => { $("live").classList.add("on"); $("liveTxt").textContent = "na żywo"; };
+  es.onmessage = (e) => { if (es === ES) onSample(JSON.parse(e.data)); };
+  es.onerror = () => { $("live").classList.remove("on"); $("liveTxt").textContent = "brak połączenia — ponawiam…"; };
+}
+
+/* ---------- energia ---------- */
+const PERIODS = [
+  ["today", "Dziś"], ["yesterday", "Wczoraj"], ["last24h", "Ostatnie 24 h"], ["week", "Ten tydzień"],
+  ["month", "Ten miesiąc"], ["month_projection", "Prognoza mies."], ["prev_month", "Poprz. miesiąc"],
+  ["year", "Ten rok"], ["all", "Od początku"],
+];
+async function loadEnergy() {
+  const e = await getJSON("/api/energy");
+  const cur = CFG.currency;
+  const kd = (v) => v < 10 ? F3.format(v) : v < 100 ? F2.format(v) : F1.format(v);
+  $("energy").innerHTML = PERIODS.filter(([k]) => e[k]).map(([k, label]) => {
+    const p = e[k];
+    const meta = k === "month_projection"
+      ? `na podstawie ${F1.format(p.based_on_days)} dób`
+      : `⏱ ${hoursFmt(p.hours_on)}${p.avg_w ? ` · śr.&nbsp;${F0.format(p.avg_w)}&nbsp;W` : ""}`;
+    return `<div class="etile${k === "month" || k === "month_projection" ? " accent" : ""}">
+      <div class="l"><span>${label}</span><span class="cost">${F2.format(p.cost)} ${cur}</span></div>
+      <div class="kwh">${kd(p.kwh)}<small>kWh</small></div>
+      <div class="meta">${meta}</div></div>`;
+  }).join("");
+  const t = e.today;
+  $("todayKwh").innerHTML = `${kd(t.kwh)}<small>kWh</small>`;
+  $("todayCost").innerHTML = `${F2.format(t.cost)}<small>${cur}</small>`;
+  $("todayMeta").textContent = `CPU ${F3.format(t.kwh_cpu)} · GPU ${F3.format(t.kwh_gpu)} kWh · ${hoursFmt(t.hours_on)} pracy`
+    + (e.month_projection ? ` · prognoza miesiąca ${F1.format(e.month_projection.kwh)} kWh ≈ ${F0.format(e.month_projection.cost)} ${cur}` : "");
+  $("cpuMax").innerHTML = `${fmt(t.max_cpu_t, F1)}<small>°C</small>`;
+  $("gpuMax").innerHTML = `${fmt(t.max_gpu_t, F1)}<small>°C</small>`;
+  $("todayDate").textContent = new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
+}
+
+/* ---------- słupki ---------- */
+let barMode = "month";
+async function loadBars() {
+  const r = await getJSON("/api/bars?mode=" + barMode);
+  chBars.set(r.items, r.mode);
+  const sum = r.items.reduce((a, b) => a + b.kwh, 0), cost = r.items.reduce((a, b) => a + b.cost, 0);
+  $("barSum").textContent = `Suma: ${F2.format(sum)} kWh · ${F2.format(cost)} ${CFG.currency}`;
+}
+segment("barSeg", (v) => { barMode = v; loadBars(); });
+
+/* ---------- historia ---------- */
+let histRange = "24h", histMetric = "power";
+const HIST = {
+  power: { unit: "W", dec: F0, yMin: 0, yMaxMin: 50, series: [S_TOTAL, S_CPU_W, S_GPU_W] },
+  temp: { unit: "°C", dec: F1, yMin: 20, yMaxMin: 60, series: [{ key: "cpu_t", label: "CPU", color: "--s-cpu" }, { key: "gpu_t", label: "GPU", color: "--s-gpu" }] },
+  load: { unit: "%", dec: F0, yMin: 0, yMaxMin: 100, yMaxFix: 100, series: [{ key: "cpu_l", label: "CPU", color: "--s-cpu" }, { key: "gpu_l", label: "GPU", color: "--s-gpu" }] },
+};
+async function loadHist() {
+  const r = await getJSON("/api/history?range=" + histRange);
+  const m = HIST[histMetric];
+  const span = { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000 }[histRange];
+  const now = Date.now() / 1000;
+  Object.assign(chHist, { series: m.series, unit: m.unit, dec: m.dec, yMin: m.yMin, yMaxMin: m.yMaxMin, yMaxFix: m.yMaxFix || null,
+    gap: r.step * 1.5, xMin: now - span, xMax: now,
+    xFmt: span > 86400 ? tD : tHM, tipFmt: tDHM });
+  $("histLegend").innerHTML = m.series.map(s => `<span><i style="background:var(${s.color})"></i>${s.label}${s.key === "total_w" ? " (średnia)" : ""}</span>`).join("");
+  chHist.set(r.points.map(p => ({ ...p, t: p.t + r.step / 2 })));
+}
+segment("histRange", (v) => { histRange = v; loadHist(); });
+segment("histMetric", (v) => { histMetric = v; loadHist(); });
+
+function segment(id, cb) {
+  const el = $(id);
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    el.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    cb(b.dataset.v);
+  });
+}
+
+/* ---------- status / ustawienia ---------- */
+function applyStatus(st) {
+  STATUS = st; CFG = st.config;
+  const chips = [`<span class="chip">🖥 <b>${esc(st.machine || "?")}</b></span>`];
+  if (st.demo) chips.push(`<span class="chip"><b>TRYB DEMO</b> — dane syntetyczne</span>`);
+  for (const s of st.sources) chips.push(`<span class="chip">✓ <b>${esc(s)}</b></span>`);
+  if (st.shelly) chips.push(`<span class="chip">⚡ <b>Shelly</b></span>`);
+  $("chips").innerHTML = chips.join("");
+  $("cpuName").textContent = st.names.cpu || "–"; $("gpuName").textContent = st.names.gpu || "–";
+  $("cpuName").title = st.names.cpu || ""; $("gpuName").title = st.names.gpu || "";
+  $("priceInfo").textContent = `cena: ${F2.format(CFG.price_per_kwh)} ${CFG.currency}/kWh — zmień w ustawieniach`;
+  const hasSensors = st.demo || st.sources.some(s => !s.startsWith("system"));
+  const w = $("warn");
+  if (!hasSensors) {
+    w.innerHTML = st.platform.startsWith("win")
+      ? `<b>Brak czujników temperatury i mocy.</b> Uruchom <b>LibreHardwareMonitor</b> jako administrator → Options → Remote Web Server → Run (port 8085), potem kliknij <i>Zapisz</i> w ustawieniach, żeby wykryć źródła ponownie.`
+      : `<b>Brak czujników temperatury i mocy.</b> Na Linuksie moc CPU (RAPL) wymaga uruchomienia jako root; GPU NVIDIA wymaga <code>nvidia-smi</code>.`;
+    w.classList.add("show");
+  } else w.classList.remove("show");
+  $("footNote").textContent = "Pobór „szacunek” = (CPU + GPU z czujników + reszta zestawu) ÷ sprawność zasilacza. "
+    + "Dokładny pobór z gniazdka daje tylko miernik (np. gniazdko Shelly). Energia jest całkowana co 1 s i zapisywana lokalnie (SQLite), gdy aplikacja działa.";
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+$("cfgBtn").onclick = () => {
+  const f = $("cfgForm");
+  for (const [k, v] of Object.entries(CFG)) if (f.elements[k]) f.elements[k].value = v;
+  $("cfg").showModal();
+};
+$("cfgForm").addEventListener("submit", async (e) => {
+  if (e.submitter && e.submitter.value !== "ok") return;
+  const f = e.target, body = {};
+  for (const el of f.elements) if (el.name) body[el.name] = el.value;
+  try {
+    applyStatus(await getJSON("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    loadEnergy(); loadBars();
+  } catch (err) { showError(err); }
+});
+
+/* ---------- przełączanie komputerów ---------- */
+function showError(err) {
+  if (String(err.message) === "stale") return;
+  const w = $("warn");
+  const where = TARGET.base || location.origin;
+  w.innerHTML = String(err.message) === "401"
+    ? `<b>Brak dostępu do ${esc(where)}.</b> Zły lub brakujący token — sprawdź go w konsoli monitorowanego komputera (<code>python pcmon.py --remote</code>).`
+    : `<b>Nie można połączyć z ${esc(where)}.</b> Sprawdź, czy PC Monitor działa z opcją <code>--remote</code>, czy komputer jest włączony i czy zapora Windows przepuszcza port.`;
+  w.classList.add("show");
+}
+const safe = (fn) => () => fn().catch(showError);
+async function switchTo(i) {
+  GEN++; SEL = i; store.set("pcmon-sel", SEL); pickTarget(); renderHosts();
+  if (ES) { ES.close(); ES = null; }
+  buf = []; [chPower, chTemp, chLoad, chBars, chHist].forEach(c => c.set([]));
+  $("live").classList.remove("on"); $("liveTxt").textContent = "łączenie…";
+  try {
+    applyStatus(await getJSON("/api/status"));
+    const live = await getJSON("/api/live");
+    buf = live.buffer || [];
+    if (live.latest && live.latest.t) onSample(live.latest);
+    connect();
+    await Promise.all([loadEnergy(), loadBars(), loadHist()]);
+  } catch (err) { showError(err); }
+}
+$("hostSel").onchange = (e) => switchTo(+e.target.value);
+$("hostAdd").onclick = () => { $("hostForm").reset(); $("hostTest").textContent = ""; $("hostDlg").showModal(); };
+$("hostDel").onclick = () => {
+  if (SEL === 0) return;
+  if (!confirm(`Usunąć „${MACHINES[SEL - 1].name || MACHINES[SEL - 1].base}” z listy?`)) return;
+  MACHINES.splice(SEL - 1, 1); store.set("pcmon-machines", MACHINES); switchTo(0);
+};
+$("hostForm").addEventListener("submit", async (e) => {
+  if (!e.submitter || e.submitter.value !== "ok") return;
+  e.preventDefault();
+  const f = e.target;
+  let base = f.elements.base.value.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(base)) base = "http://" + base;
+  if (!/:\d+$/.test(base.replace(/^https?:\/\//, ""))) base += ":8787";
+  const m = { name: f.elements.name.value.trim(), base, token: f.elements.token.value.trim() };
+  $("hostTest").textContent = "Sprawdzam połączenie…";
+  try {
+    const r = await fetch(`${base}/api/summary?token=${encodeURIComponent(m.token)}`);
+    if (r.status === 401) { $("hostTest").textContent = "❌ Agent odpowiada, ale token jest nieprawidłowy."; return; }
+    const s = await r.json();
+    if (!m.name) m.name = s.machine;
+  } catch (err) {
+    $("hostTest").textContent = "❌ Brak połączenia — agent wyłączony, zły adres/port albo blokuje zapora. Popraw i spróbuj ponownie.";
+    return;
+  }
+  MACHINES.push(m); store.set("pcmon-machines", MACHINES);
+  $("hostDlg").close();
+  switchTo(MACHINES.length);
+});
+
+/* ---------- start ---------- */
+(function init() {
+  pickTarget(); renderHosts();
+  switchTo(SEL);
+  setInterval(safe(loadEnergy), 5000);
+  setInterval(safe(loadBars), 60000);
+  setInterval(safe(loadHist), 60000);
+  setInterval(() => getJSON("/api/status").then(applyStatus).catch(() => {}), 30000);
+})();
+</script>
+</body>
+</html>
