@@ -1,4 +1,49 @@
-# Monitor — PC Monitor
+# Monitor — PC Monitor 2
+
+> **Wersja 2** dodaje rozpiskę „na co idzie prąd” i analizę, które programy obciążają komputer.
+> **Wersja 1** jest zachowana na gałęzi [`wersja-1`](https://github.com/tarkamichal-bit/monitor/tree/wersja-1) — żeby do niej wrócić: przełącz gałąź na GitHubie → Code → Download ZIP → `INSTALUJ.bat` (historia zużycia zostaje).
+
+## Nowość w wersji 2: „Na co idzie prąd?”
+
+Kliknij kafelek **Pobór mocy teraz** — otworzy się rozpiska:
+
+| Część | Co pokazuje |
+|---|---|
+| Pasek i grupy | Procesor, karta graficzna, RAM, dyski, wentylatory, urządzenia USB, płyta główna, straty zasilacza — każda pozycja z W i % |
+| Znacznik pozycji | **zmierzone** (czujnik), **wyliczone** (różnica pomiarów, np. pakiet CPU − rdzenie), **szacunek** (typowe wartości) |
+| Co obciąża komputer | programy wg % CPU i % GPU (GPU: Windows, liczniki „GPU Engine”) i ≈ W, jaką część poboru ponad spoczynek generują |
+| Dlaczego tyle? | automatyczne wnioski, np. program zjadający CPU, karta graficzna z wysokim poborem w spoczynku (kilka monitorów / wysokie Hz), za wysoka „reszta zestawu” w Ustawieniach — z przyciskiem do poprawienia |
+| Wszystkie czujniki mocy | surowa lista z LibreHardwareMonitor |
+
+**Co da się zmierzyć, a co nie:**
+
+| Element | Pomiar? | Skąd |
+|---|---|---|
+| Procesor: cały układ, rdzenie | tak | LibreHardwareMonitor (Intel RAPL „CPU Package/Cores”, AMD „Package”, „Core #n (SMU)”) |
+| Pamięć RAM | tylko na części procesorów Intel | RAPL „CPU Memory”; w innych przypadkach szacunek |
+| Karta graficzna | tak | LHM („GPU Package”) lub `nvidia-smi` |
+| Cały laptop na baterii | **tak** | moc rozładowania baterii (LHM „Discharge Rate”, Linux `power_now`) — wtedy dashboard pokazuje 🔋 pomiar zamiast szacunku |
+| Cały komputer z gniazdka | tylko z miernikiem | gniazdko Shelly |
+| Dyski, porty USB, płyta, wentylatory, ekran | **nie** — brak czujników | szacunek wg typu i aktywności (tabela niżej) |
+
+Na laptopie na baterii program zbiera też pomiar „reszty” (cały pobór minus CPU i GPU) i proponuje tę wartość do Ustawień — dzięki temu szacunek na zasilaczu też jest dokładny.
+
+### Skąd liczby w szacunkach (sprawdzone 2026-12-02)
+
+| Element | Przyjęte (spoczynek – praca) | Źródło |
+|---|---|---|
+| RAM DDR4 / DDR5, moduł | 1,5–3 W / 1–3 W | Tom's Hardware (~3 W / moduł 8 GB DDR4), Igor's Lab i OCinside (DDR5 < 3 W / moduł); spoczynek: brak danych [domysł] |
+| SSD NVMe | 0,05–6 W | karty katalogowe Samsung 970 EVO Plus / 980 PRO / 990 PRO (APST 0,03–0,055 W; praca 5–6 W) |
+| SSD SATA | 0,03–2,5 W | karta katalogowa Samsung 870 EVO |
+| HDD 3,5" | 4–5,5 W | Seagate BarraCuda (3,9 / 5,1 W), WD Blue (3,1–6,1 / 4,7–6,8 W) |
+| HDD 2,5" | 0,8–1,7 W | WD Blue mobile, pomiar Tom's Hardware |
+| Wentylator 120 mm | do 1,7 W, ~obroty³ | Noctua NF-A12x25 (0,14 A × 12 V) |
+| Chipset / płyta (PC) | 8–15 W | Intel ARK Z790: 6 W; AMD Promontory 21 ~7 W na układ (X670 = 2) + VRM, LAN, audio [szacunek] |
+| Ekran laptopa | 2–5 W | karty katalogowe paneli BOE 15,6" (maks. 4,4–5,1 W), Notebookcheck |
+| USB | 0,2–3 W wg rodzaju | limity portów: USB 2.0 2,5 W, USB 3.x 4,5 W, ładowanie BC 1.2 7,5 W (TI, Microchip); urządzenia: pomiary hobbystyczne [szacunek] |
+
+Pojedynczych portów („USB 1”, „USB 2”…) Windows nie mapuje na fizyczne gniazda i nie mierzy ich prądu — rozpiska pokazuje **urządzenia** USB z szacunkiem wg rodzaju. Prawdziwy pobór portu zmierzy tylko tester USB włożony między port a urządzenie.
+
 
 Dashboard w przeglądarce: **pobór mocy na żywo**, **temperatura i obciążenie CPU/GPU** oraz **licznik energii i kosztów** (dziś / wczoraj / tydzień / miesiąc / prognoza miesiąca / rok). Można go też **odpytywać i oglądać z innego komputera w sieci LAN**.
 

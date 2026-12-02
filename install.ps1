@@ -171,9 +171,12 @@ try {
 
     # 2. kopiuj aplikację (bez katalogu data - historia i token zostają)
     Step "Kopiuję aplikację do $AppDir"
-    if (-not (Test-Path (Join-Path $Src 'pcmon.py'))) { throw "Nie znaleziono pcmon.py obok install.ps1 ($Src)." }
+    foreach ($req in @('pcmon.py', 'breakdown.py')) {
+        if (-not (Test-Path (Join-Path $Src $req))) { throw "Nie znaleziono $req obok install.ps1 ($Src)." }
+    }
     New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'static') | Out-Null
     Copy-Item -Path (Join-Path $Src 'pcmon.py') -Destination $AppDir -Force
+    Copy-Item -Path (Join-Path $Src 'breakdown.py') -Destination $AppDir -Force
     Copy-Item -Path (Join-Path $Src 'static\index.html') -Destination (Join-Path $AppDir 'static') -Force
     foreach ($f in @('uruchom.pyw', 'tray.ps1', 'pcmonitor.ico', 'README.md', 'install.ps1', 'uninstall.ps1', 'INSTALUJ.bat', 'ODINSTALUJ.bat')) {
         $p = Join-Path $Src $f

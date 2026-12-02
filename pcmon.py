@@ -44,6 +44,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+
+import breakdown
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -185,8 +187,12 @@ class LibreHardwareMonitor(Provider):
     """
     name = "LibreHardwareMonitor"
 
-    GROUP_ICON = {"temperature.png": "Temperature", "power.png": "Power", "load.png": "Load"}
-    UNIT_TYPE = [("°C", "Temperature"), ("°F", "Temperature"), (" W", "Power"), ("%", "Load")]
+    GROUP_ICON = {"temperature.png": "Temperature", "power.png": "Power", "load.png": "Load", "fan.png": "Fan"}
+    UNIT_TYPE = [("°C", "Temperature"), ("°F", "Temperature"), (" W", "Power"), ("%", "Load"), ("RPM", "Fan")]
+    # pozostały sprzęt (v2 - rozpiska): ikona -> rodzaj (HttpServer.cs: GetHardwareImageFile)
+    OTHER_ICON = {"hdd.png": "storage", "ram.png": "memory", "mainboard.png": "board", "chip.png": "board",
+                  "battery.png": "battery", "power-supply.png": "psu", "nic.png": "network",
+                  "powermonitor.png": "powermonitor"}
 
     CPU_TEMP = ["cpu package", "core (tctl/tdie)", "tctl/tdie", "tdie", "tctl", "package",
                 "core max", "core average", "cpu cores"]
@@ -230,15 +236,21 @@ class LibreHardwareMonitor(Provider):
         if "cpu" in hid or img.endswith("cpu.png"):
             if not hid or "cpu" in hid:   # domyślna ikona to też cpu.png
                 return "cpu", 1
+        base = img.rsplit("/", 1)[-1]
+        if base in LibreHardwareMonitor.OTHER_ICON:
+            return LibreHardwareMonitor.OTHER_ICON[base], 0
+        if base == "fan.png" and "HardwareId" in node:     # fan.png to też ikona grupy czujników
+            return "cooler", 0
         return None, 0
 
     def _walk(self, node, hw, group_type, out):
         kind, prio = self._hw_kind(node)
         if kind and ("HardwareId" in node or str(node.get("ImageURL", "")).startswith("images_icon/")):
-            hw = {"kind": kind, "prio": prio, "name": node.get("Text", ""), "sensors": []}
+            hw = {"kind": kind, "prio": prio, "name": node.get("Text", ""), "sensors": [],
+                  "hid": str(node.get("HardwareId", ""))}
             out.append(hw)
         elif "HardwareId" in node:
-            hw = None                                  # płyta, dyski, RAM... - pomijamy
+            hw = None                                  # nieznany rodzaj sprzętu - pomijamy
         img = str(node.get("ImageURL", "")).lower().rsplit("/", 1)[-1]
         if not kind and "SensorId" not in node and img not in ("", "computer.png", "transparent.png"):
             group_type = self.GROUP_ICON.get(img)      # węzeł grupy (Temperatures/Powers/Load/...)
@@ -283,7 +295,19 @@ class LibreHardwareMonitor(Provider):
             return {}
         hws = []
         self._walk(data, None, None, hws)
+        self.snapshot, self.snapshot_t = hws, time.time()
         out = {"_names": {}}
+        # bateria: jeden czujnik mocy, nazwa zmienia się z kierunkiem (Battery.cs):
+        # "Discharge Rate" / "Charge Rate" / "Charge/Discharge Rate", wartość zawsze >= 0
+        for b in (h for h in hws if h["kind"] == "battery"):
+            for t, n, v in b["sensors"]:
+                nl = n.lower()
+                if t == "Power" and "rate" in nl:
+                    out["battery_w"] = v
+                    out["battery_state"] = ("discharging" if nl.startswith("discharge") else
+                                            "charging" if nl.startswith("charge rate") else "idle")
+                elif t == "Level" and nl == "charge level":
+                    out["battery_pct"] = round(v)
         cpus = [h for h in hws if h["kind"] == "cpu"]
         # dyskretne przed zintegrowanymi; wśród równych - większa moc / obciążenie
         gpus = sorted([h for h in hws if h["kind"] == "gpu"],
@@ -310,6 +334,30 @@ class LibreHardwareMonitor(Provider):
             if extra and out["gpu_w"] is not None:
                 out["gpu_w"] += sum(extra)
         return {k: v for k, v in out.items() if v is not None}
+
+
+class WinPower(Provider):
+    """GetSystemPowerStatus: czy jest bateria, czy zasilacz podłączony, poziom baterii."""
+    name = "Windows (bateria)"
+
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+    def read(self):
+        if not sys.platform.startswith("win"):
+            return {}
+        st = self.SPS()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+            return {}
+        has_batt = st.BatteryFlag not in (128, 255)          # 128 = brak baterii, 255 = nieznany
+        out = {"has_battery": has_batt}
+        if has_batt:
+            out["on_ac"] = st.ACLineStatus == 1
+            if st.BatteryLifePercent <= 100:
+                out["battery_pct"] = st.BatteryLifePercent
+        return out
 
 
 class NvidiaSmi(Provider):
@@ -367,6 +415,7 @@ class LinuxSysfs(Provider):
             except (OSError, ValueError):
                 pass
         self._prev_e = None
+        self.bat = next((b for b in sorted(glob.glob("/sys/class/power_supply/BAT*"))), None)
         self.cpu_temp_files, self.gpu = [], None
         for h in glob.glob("/sys/class/hwmon/hwmon*"):
             try:
@@ -387,7 +436,7 @@ class LinuxSysfs(Provider):
                 self.gpu = {"hw": h, "dev": dev}
 
     def available(self):
-        return bool(self.rapl or self.cpu_temp_files or self.gpu)
+        return bool(self.rapl or self.cpu_temp_files or self.gpu or self.bat)
 
     @staticmethod
     def _rd(p, div=1.0):
@@ -428,6 +477,20 @@ class LinuxSysfs(Provider):
             out["gpu_w"] = w
             out["gpu_l"] = self._rd(os.path.join(d, "gpu_busy_percent"))
             out["_names"] = {"gpu": "AMD GPU (amdgpu)"}
+        if self.bat:
+            try:
+                status = open(os.path.join(self.bat, "status")).read().strip().lower()
+            except OSError:
+                status = ""
+            w = self._rd(os.path.join(self.bat, "power_now"), 1e6)
+            if w is None:
+                i, u = self._rd(os.path.join(self.bat, "current_now"), 1e6), self._rd(os.path.join(self.bat, "voltage_now"), 1e6)
+                w = i * u if i is not None and u is not None else None
+            out["has_battery"] = True
+            out["on_ac"] = status != "discharging"
+            out["battery_state"] = {"discharging": "discharging", "charging": "charging"}.get(status, "idle")
+            out["battery_w"] = abs(w) if w is not None else None
+            out["battery_pct"] = self._rd(os.path.join(self.bat, "capacity"))
         return {k: v for k, v in out.items() if v is not None}
 
 
@@ -460,9 +523,11 @@ class Shelly(Provider):
 class Demo(Provider):
     name = "demo"
 
-    def __init__(self):
+    def __init__(self, laptop=False):
         self.t0 = time.time()
         self.cpu_t, self.gpu_t = 45.0, 40.0
+        self.laptop = laptop
+        self.snapshot, self.snapshot_t = [], 0.0
 
     def read(self):
         t = time.time() - self.t0
@@ -473,6 +538,39 @@ class Demo(Provider):
         gpu_w = 18 + gpu_l * 2.6 + random.gauss(0, 3)
         self.cpu_t += ((38 + cpu_l * 0.42) - self.cpu_t) * 0.08
         self.gpu_t += ((34 + gpu_l * 0.38) - self.gpu_t) * 0.05
+        if self.laptop:                                   # laptop: mniejsze moce, iGPU, bateria
+            cpu_w = 3 + cpu_l * 0.35 + random.gauss(0, 0.4)
+            out = {"cpu_l": cpu_l, "cpu_w": cpu_w, "cpu_t": self.cpu_t, "gpu_l": gpu_l * 0.4,
+                   "has_battery": True, "on_ac": False, "battery_state": "discharging", "battery_pct": 63,
+                   "battery_w": cpu_w + 9.5 + random.gauss(0, 0.5),
+                   "_names": {"cpu": "Demo Laptop CPU (Intel)", "gpu": "Demo iGPU"}}
+            cores = cpu_w * 0.62
+            self.snapshot = [
+                {"kind": "cpu", "prio": 1, "name": "Demo Laptop CPU (Intel)", "sensors": [
+                    ("Power", "CPU Package", cpu_w), ("Power", "CPU Cores", cores),
+                    ("Power", "CPU Memory", 1.1), ("Power", "CPU Platform", out["battery_w"] - 3.0),
+                    ("Load", "CPU Total", cpu_l)]},
+                {"kind": "gpu", "prio": 1, "name": "Demo iGPU", "sensors": [("Load", "D3D 3D", gpu_l * 0.4)]},
+                {"kind": "storage", "prio": 0, "name": "Demo NVMe 1TB", "sensors": [("Load", "Total Activity", 4.0)]},
+                {"kind": "battery", "prio": 0, "name": "Demo Battery", "sensors": [
+                    ("Power", "Discharge Rate", out["battery_w"]), ("Level", "Charge Level", 63)]},
+                {"kind": "board", "prio": 0, "name": "Demo EC", "sensors": [("Fan", "Fan #1", 2400 if burst else 0)]},
+            ]
+            self.snapshot_t = time.time()
+            return out
+        act = 70.0 if (t % 40) < 6 else 2.0
+        self.snapshot = [
+            {"kind": "cpu", "prio": 1, "name": "Demo CPU (8C/16T)", "sensors": [
+                ("Power", "Package", cpu_w)] + [("Power", f"Core #{i} (SMU)", cpu_w * 0.07 + random.random()) for i in range(1, 9)]
+                + [("Load", "CPU Total", cpu_l)]},
+            {"kind": "gpu", "prio": 2, "name": "Demo GPU", "sensors": [("Power", "GPU Package", gpu_w), ("Load", "GPU Core", gpu_l),
+                                                                    ("Fan", "GPU Fan", 1200 if burst else 0)]},
+            {"kind": "storage", "prio": 0, "name": "Samsung SSD 990 PRO 2TB", "sensors": [("Load", "Total Activity", act)]},
+            {"kind": "storage", "prio": 0, "name": "ST4000DM004-2U9104", "sensors": [("Load", "Total Activity", 1.0)]},
+            {"kind": "board", "prio": 0, "name": "Nuvoton NCT6799D", "sensors": [
+                ("Fan", "Fan #1", 1100 + 500 * burst), ("Fan", "Fan #2", 900 + 400 * burst), ("Fan", "Fan #3", 0)]},
+        ]
+        self.snapshot_t = time.time()
         return {"cpu_l": cpu_l, "gpu_l": gpu_l, "cpu_w": cpu_w, "gpu_w": gpu_w,
                 "cpu_t": self.cpu_t + random.gauss(0, .3), "gpu_t": self.gpu_t + random.gauss(0, .2),
                 "_names": {"cpu": "Demo CPU (8C/16T)", "gpu": "Demo GPU"}}
@@ -553,8 +651,10 @@ class Store:
 # --------------------------------------------------------------------------- collector
 
 class Collector(threading.Thread):
-    def __init__(self, cfg, store: Store, demo=False):
+    def __init__(self, cfg, store: Store, demo=False, demo_laptop=False):
         super().__init__(daemon=True)
+        self.demo_laptop = demo_laptop
+        self.calib = collections.deque(maxlen=1800)     # "reszta" laptopa zmierzona na baterii (W)
         self.cfg, self.store = cfg, store
         self.lock = threading.Lock()
         self.live = collections.deque(maxlen=LIVE_BUFFER)
@@ -570,7 +670,7 @@ class Collector(threading.Thread):
         self.os_load = OsCpuLoad()
         self.providers = []
         if self.demo:
-            self.providers = [Demo()]
+            self.providers = [Demo(laptop=self.demo_laptop)]
         else:
             lhm = LibreHardwareMonitor(self.cfg)
             if lhm.available():
@@ -582,6 +682,10 @@ class Collector(threading.Thread):
                 lx = LinuxSysfs()
                 if lx.available():
                     self.providers.append(lx)
+            if sys.platform.startswith("win"):
+                wp = WinPower()
+                if wp.read().get("has_battery"):
+                    self.providers.append(wp)
         self.shelly = Shelly(self.cfg)
         self.sources = [p.name for p in self.providers]
         if self.os_load.available() and not self.demo:
@@ -612,15 +716,20 @@ class Collector(threading.Thread):
         s.update(self.shelly.read())
         return s
 
-    def _total(self, s) -> tuple[float | None, bool]:
+    def _total(self, s) -> tuple[float | None, str | None]:
+        """Zwraca (moc całkowita, źródło pomiaru): 'wall' = gniazdko, 'battery' = rozładowanie baterii,
+        None = szacunek (CPU + GPU + reszta zestawu) / sprawność zasilacza."""
         if "wall_w" in s:
-            return s["wall_w"], True
+            return s["wall_w"], "wall"
+        on_batt = s.get("battery_state") == "discharging" or s.get("on_ac") is False
+        if on_batt and s.get("battery_w") and s["battery_w"] > 0.3:
+            return s["battery_w"], "battery"
         if s.get("cpu_w") is None and s.get("gpu_w") is None:
-            return None, False
+            return None, None
         eff = float(self.cfg.get("psu_efficiency") or 0.9)
         eff = min(max(eff, 0.5), 1.0)
         dc = (s.get("cpu_w") or 0) + (s.get("gpu_w") or 0) + float(self.cfg.get("rest_of_system_w") or 0)
-        return dc / eff + float(self.cfg.get("include_monitor_w") or 0), False
+        return dc / eff + float(self.cfg.get("include_monitor_w") or 0), None
 
     def _bucket(self, minute_ts):
         b = self.pending.get(minute_ts)
@@ -664,8 +773,11 @@ class Collector(threading.Thread):
             except Exception as e:             # nigdy nie zabijaj wątku
                 print("collector error:", e, file=sys.stderr)
                 s = {}
-            total, measured = self._total(s)
+            total, src = self._total(s)
+            measured = src is not None
             s["total_w"] = total
+            if src == "battery" and s.get("cpu_w") is not None:
+                self.calib.append(s["battery_w"] - s["cpu_w"] - (s.get("gpu_w") or 0))
             gap = t - last_t
             last_t = t
             dt_ = gap if gap <= MAX_GAP else 0.0
@@ -685,10 +797,13 @@ class Collector(threading.Thread):
                 for k, mk in (("cpu_t", "max_cpu_t"), ("gpu_t", "max_gpu_t")):
                     if s.get(k) is not None:
                         b[mk] = s[k] if b[mk] is None else max(b[mk], s[k])
-                sample = {"t": round(t, 3), "measured": measured,
+                sample = {"t": round(t, 3), "measured": measured, "src": src,
                           **{m: (round(s[m], 2) if s.get(m) is not None else None) for m in METRICS}}
                 if "wall_w" in s:
                     sample["wall_w"] = round(s["wall_w"], 2)
+                for k in ("battery_w", "battery_state", "battery_pct", "on_ac", "has_battery"):
+                    if s.get(k) is not None:
+                        sample[k] = round(s[k], 2) if isinstance(s[k], float) else s[k]
                 self.live.append(sample)
                 self.latest = sample
                 if t - last_flush >= FLUSH_INTERVAL:
@@ -709,6 +824,20 @@ class Collector(threading.Thread):
                     q.put_nowait(sample)
                 except queue.Full:
                     pass
+
+    def lhm_snapshot(self):
+        """Ostatnie pełne drzewo sprzętu z LibreHardwareMonitor (lub demo), jeśli świeże."""
+        for p in list(self.providers):
+            snap = getattr(p, "snapshot", None)
+            if snap is not None and time.time() - getattr(p, "snapshot_t", 0) < 15:
+                return snap
+        return []
+
+    def calibration(self):
+        vals = sorted(v for v in self.calib if v is not None)
+        if len(vals) < 60:
+            return None
+        return {"rest_w": vals[len(vals) // 2], "n": len(vals)}
 
     def pending_between(self, a, b):
         with self.lock:
@@ -762,6 +891,24 @@ class App:
     def __init__(self, cfg, store, collector):
         self.cfg, self.store, self.col = cfg, store, collector
         self.server = None
+        self.procs = breakdown.ProcessSampler()
+        self.gpu_procs = breakdown.GpuProcSampler()
+        self.inventory = breakdown.Inventory(demo=collector.demo)
+        if sys.platform.startswith("win") or collector.demo:
+            self.inventory.get()                       # spis sprzętu w tle od razu po starcie
+
+    def breakdown(self):
+        with self.col.lock:
+            s = dict(self.col.latest)
+            live = list(self.col.live)
+        procs = self.procs.sample()
+        gpu = self.gpu_procs.sample()
+        laptop = bool(s.get("has_battery")) or self.col.demo_laptop
+        res = breakdown.build(s, self.col.lhm_snapshot(), self.cfg, self.inventory.get(), procs, gpu,
+                              live, laptop, self.col.calibration(), self.col.names)
+        res["errors"] = {k: v for k, v in (("procesy", self.procs.err), ("gpu", self.gpu_procs.err),
+                                           ("spis", self.inventory.err)) if v}
+        return res
 
     def energy(self):
         now = dt.datetime.now()
@@ -999,6 +1146,8 @@ def make_handler(app: App):
                     return self._json(app.status())
                 if p == "/api/summary":
                     return self._json(app.summary())
+                if p == "/api/breakdown":
+                    return self._json(app.breakdown())
                 if p == "/api/energy":
                     return self._json(app.energy())
                 if p == "/api/bars":
@@ -1120,6 +1269,7 @@ def main():
     ap.add_argument("--remote", action="store_true", help="udostępnij w sieci LAN (wymaga tokenu)")
     ap.add_argument("--new-token", action="store_true", help="wygeneruj nowy token dostępu")
     ap.add_argument("--demo", action="store_true", help="dane syntetyczne (test UI)")
+    ap.add_argument("--demo-laptop", action="store_true", help="dane syntetyczne laptopa na baterii")
     ap.add_argument("--open", action="store_true", help="otwórz przeglądarkę po starcie")
     ap.add_argument("--no-tray", action="store_true", help="bez ikony z poborem w zasobniku (Windows)")
     ap.add_argument("--db", default=DB_PATH)
@@ -1144,7 +1294,7 @@ def main():
         save_config(cfg)
 
     store = Store(args.db)
-    col = Collector(cfg, store, demo=args.demo)
+    col = Collector(cfg, store, demo=args.demo or args.demo_laptop, demo_laptop=args.demo_laptop)
     app = App(cfg, store, col)
     # Najpierw port, dopiero potem zbieranie danych: druga kopia programu nie może liczyć energii podwójnie.
     try:

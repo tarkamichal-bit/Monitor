@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PC Monitor</title>
+<title>PC Monitor 2</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 2 4 14h7l-1 8 9-12h-7z' fill='%23f2a600'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -21,6 +21,7 @@
   --s-cpu: #f47230;
   --s-gpu: #00b894;
   --s-rest: #b4b8be;
+  --c-disk: #f2a600; --c-usb: #ee7fac; --c-batt: #008a17; --c-fan: #6a4ce2; --c-loss: #8a8f96;
   --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
   --good-ink: #006c10; --warning-ink: #8a5a00; --serious-ink: #a8481b; --critical-ink: #b3261e;
   --accent: #257de0;
@@ -33,6 +34,7 @@
     --ink: #eceef1; --ink-2: #a3a9b1; --ink-3: #737a83;
     --grid: #262a31; --axis: #3d434b; --border: rgba(255,255,255,.07);
     --s-total: #338ced; --s-cpu: #e76624; --s-gpu: #00a888; --s-rest: #5b616a;
+    --c-disk: #d28e05; --c-usb: #e24d8b; --c-batt: #0aac23; --c-fan: #9887ef; --c-loss: #474c54;
     --good-ink: #53c556; --warning-ink: #fbb315; --serious-ink: #f18a59; --critical-ink: #ff6b6b;
     --accent: #338ced; --shadow: none;
   }
@@ -43,6 +45,7 @@
   --ink: #eceef1; --ink-2: #a3a9b1; --ink-3: #737a83;
   --grid: #262a31; --axis: #3d434b; --border: rgba(255,255,255,.07);
   --s-total: #338ced; --s-cpu: #e76624; --s-gpu: #00a888; --s-rest: #5b616a;
+  --c-disk: #d28e05; --c-usb: #e24d8b; --c-batt: #0aac23; --c-fan: #9887ef; --c-loss: #474c54;
   --good-ink: #53c556; --warning-ink: #fbb315; --serious-ink: #f18a59; --critical-ink: #ff6b6b;
   --accent: #338ced; --shadow: none;
 }
@@ -154,6 +157,55 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
 label.f input, label.f select { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface-2); color: var(--ink); }
 .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .factions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.clickable { cursor: pointer; transition: border-color .15s; }
+.clickable:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more { margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--accent); }
+dialog.wide { width: min(1000px, calc(100vw - 24px)); max-height: 92vh; }
+.bd { padding: 18px 20px 22px; display: grid; gap: 18px; }
+.bd-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.bd-head h3 { margin: 0; font-size: 18px; }
+.bd-head .x { margin-left: auto; }
+.bd h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bd h4 .sub { font-weight: 400; color: var(--ink-3); font-size: 12px; margin-left: auto; text-align: right; }
+.stack { display: flex; height: 14px; border-radius: 5px; overflow: hidden; gap: 2px; background: var(--surface-2); }
+.stack span { height: 100%; min-width: 2px; }
+.keyline { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+.keyline i { display: inline-block; width: 28px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.grp { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+.grp + .grp { margin-top: 8px; }
+.grp-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface-2); font-weight: 600; font-size: 13px; }
+.grp-h .dotc { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.grp-h .w { margin-left: auto; font-variant-numeric: tabular-nums; }
+.grp-h .pct { color: var(--ink-3); font-weight: 500; width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) 64px 84px; gap: 10px; align-items: center; padding: 7px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.row .nm { min-width: 0; }
+.row .nm div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .nm small { color: var(--ink-3); font-size: 11px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.row .bar span { display: block; height: 100%; border-radius: 4px; }
+.row .v { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kind { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; text-align: center; border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
+.kind.measured { color: var(--good-ink); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.kind.estimated { color: var(--warning-ink); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.est { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.75) 0 3px, transparent 3px 7px); }
+:root[data-theme="dark"] .est { background-image: repeating-linear-gradient(135deg, rgba(0,0,0,.5) 0 3px, transparent 3px 7px); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .est { background-image: repeating-linear-gradient(135deg, rgba(0,0,0,.5) 0 3px, transparent 3px 7px); } }
+.der { opacity: .6; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ptable th { text-align: left; font-size: 11px; color: var(--ink-3); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.ptable td { padding: 6px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.ptable td.n { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptable td.r, .ptable th.r { text-align: right; }
+.ptable .pbar { display: inline-block; height: 7px; border-radius: 3px; background: var(--s-total); vertical-align: middle; margin-right: 6px; }
+.hint { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-size: 13px; }
+.hint + .hint { margin-top: 8px; }
+.hint.warn { border-color: color-mix(in srgb, var(--warning) 50%, transparent); background: color-mix(in srgb, var(--warning) 9%, var(--surface)); }
+.hint .ic { font-size: 15px; line-height: 1.2; }
+.hint .btn { margin-left: auto; white-space: nowrap; font-size: 12px; padding: 4px 9px; }
+details.raw summary { cursor: pointer; font-size: 12px; color: var(--ink-2); }
+details.raw table { margin-top: 8px; }
+@media (max-width: 640px) { .row { grid-template-columns: minmax(0, 1fr) 54px 74px; } .row .bar { display: none; } .bd { padding: 14px; } }
 .hostpick { display: flex; gap: 4px; align-items: center; }
 .hostpick select { font: inherit; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; max-width: 220px; }
 .hostpick button { padding: 6px 9px; }
@@ -181,7 +233,7 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-r
   <div class="warnbox" id="warn"></div>
 
   <section class="grid hero">
-    <div class="card">
+    <div class="card clickable" id="pwrCard" role="button" tabindex="0" title="Pokaż, na co idzie prąd">
       <h2>Pobór mocy teraz <span class="sub" id="pwrSrc"></span></h2>
       <div class="big" id="pwrNow">–<small>W</small></div>
       <div class="split" id="pwrSplit" aria-hidden="true">
@@ -193,6 +245,7 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-r
         <span><i style="background:var(--s-rest)"></i>Reszta + straty <b id="lgRest">–</b></span>
       </div>
       <div class="tiny" style="margin-top:10px" id="pwrCost">–</div>
+      <div class="more">Na co idzie prąd? Szczegóły ›</div>
     </div>
 
     <div class="card">
@@ -344,6 +397,47 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-r
       <button class="btn primary" id="cfgSave" value="ok">Zapisz</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="bd" class="wide">
+  <div class="bd">
+    <div class="bd-head">
+      <div>
+        <h3>Na co idzie prąd</h3>
+        <div class="tiny" id="bdSub">wczytywanie…</div>
+      </div>
+      <div class="big" id="bdTotal" style="font-size:34px;margin-left:12px">–<small>W</small></div>
+      <button class="icon x" id="bdClose" aria-label="Zamknij">✕</button>
+    </div>
+    <div>
+      <div class="stack" id="bdStack"></div>
+      <div class="keyline">
+        <span><i style="background:var(--ink-2)"></i>zmierzone czujnikiem</span>
+        <span><i class="der" style="background:var(--ink-2)"></i>wyliczone z pomiarów</span>
+        <span><i class="est" style="background:var(--ink-2)"></i>szacunek (typowe wartości)</span>
+      </div>
+    </div>
+    <div id="bdHints"></div>
+    <div>
+      <h4>Rozpiska według podzespołów <span class="sub" id="bdModel"></span></h4>
+      <div id="bdGroups"></div>
+      <div class="tiny" id="bdNotes" style="margin-top:8px"></div>
+    </div>
+    <div>
+      <h4>Co obciąża komputer — programy <span class="sub">≈ W = udział programu w poborze CPU/GPU ponad stan spoczynku</span></h4>
+      <table class="ptable">
+        <thead><tr><th>Program</th><th class="r">CPU</th><th class="r">GPU</th><th style="width:38%">≈ pobór</th></tr></thead>
+        <tbody id="bdProcs"></tbody>
+      </table>
+    </div>
+    <details class="raw">
+      <summary>Wszystkie czujniki mocy z LibreHardwareMonitor</summary>
+      <table class="ptable"><thead><tr><th>Urządzenie</th><th>Czujnik</th><th class="r">W</th></tr></thead><tbody id="bdRaw"></tbody></table>
+    </details>
+    <p class="tiny" style="margin:0">Komputer mierzy prąd tylko w kilku miejscach: procesor (na Intelu także pamięć RAM), karta graficzna, a w laptopie — cała moc pobierana z baterii.
+      Pojedynczych portów USB, dysków ani płyty głównej żaden czujnik nie mierzy — te pozycje to szacunki z kart katalogowych i testów (źródła w README), dopasowane do aktywności urządzeń.
+      Dokładny pobór całego komputera z gniazdka zmierzy tylko miernik w gniazdku (np. Shelly).</p>
+  </div>
 </dialog>
 
 <dialog id="hostDlg">
@@ -697,7 +791,9 @@ function renderNow(s) {
   $("lgCpu").textContent = s.cpu_w == null ? "–" : F0.format(cpu) + " W";
   $("lgGpu").textContent = s.gpu_w == null ? "–" : F0.format(gpu) + " W";
   $("lgRest").textContent = s.total_w == null ? "–" : F0.format(rest) + " W";
-  $("pwrSrc").innerHTML = s.measured ? `<span class="badge">⚡ pomiar z gniazdka</span>` : `<span class="badge" title="CPU + GPU z czujników, reszta i sprawność zasilacza z ustawień">≈ szacunek</span>`;
+  $("pwrSrc").innerHTML = s.src === "battery" ? `<span class="badge" title="Laptop na baterii: moc rozładowania mierzona przez baterię">🔋 pomiar z baterii</span>`
+    : s.measured ? `<span class="badge">⚡ pomiar z gniazdka</span>`
+    : `<span class="badge" title="CPU + GPU z czujników, reszta i sprawność zasilacza z ustawień">≈ szacunek</span>`;
   const price = +CFG.price_per_kwh || 0;
   $("pwrCost").textContent = s.total_w == null ? "Brak czujników mocy — patrz ustawienia / README."
     : `Przy tym poborze: ${F2.format(tot / 1000 * price)} ${CFG.currency}/h · ${F2.format(tot / 1000 * 24 * price)} ${CFG.currency}/dobę`;
@@ -844,6 +940,84 @@ $("cfgForm").addEventListener("submit", async (e) => {
     loadEnergy(); loadBars();
   } catch (err) { showError(err); }
 });
+
+/* ---------- rozpiska poboru (v2) ---------- */
+const GROUP_COLOR = {
+  "Procesor": "--s-cpu", "Karta graficzna": "--s-gpu", "Pamięć RAM": "--s-total", "Dyski": "--c-disk",
+  "Chłodzenie": "--c-fan", "Urządzenia USB": "--c-usb", "Płyta główna i inne": "--s-rest", "Bateria": "--c-batt",
+  "Straty": "--c-loss", "Pozostałe": "--c-loss",
+};
+const KIND_LABEL = { measured: "zmierzone", derived: "wyliczone", estimated: "szacunek" };
+const kindCls = (k) => k === "estimated" ? "est" : k === "derived" ? "der" : "";
+let bdTimer = null, bdBusy = false;
+function openBreakdown() {
+  $("bd").showModal();
+  loadBreakdown();
+  clearInterval(bdTimer);
+  bdTimer = setInterval(() => { if ($("bd").open) loadBreakdown(); else clearInterval(bdTimer); }, 3000);
+}
+$("pwrCard").addEventListener("click", openBreakdown);
+$("pwrCard").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBreakdown(); } });
+$("bdClose").onclick = () => $("bd").close();
+$("bd").addEventListener("close", () => clearInterval(bdTimer));
+async function loadBreakdown() {
+  if (bdBusy) return;
+  bdBusy = true;
+  try { renderBreakdown(await getJSON("/api/breakdown")); }
+  catch (e) { if (e.message !== "stale") $("bdSub").textContent = "Nie udało się pobrać rozpiski: " + e.message; }
+  finally { bdBusy = false; }
+}
+function renderBreakdown(d) {
+  const items = d.items || [];
+  const sum = items.reduce((a, i) => a + i.w, 0) || 1;
+  const total = d.total_w;
+  $("bdTotal").innerHTML = `${fmt(total)}<small>W</small>`;
+  $("bdSub").textContent = d.src === "battery" ? "🔋 laptop na baterii — całość zmierzona przez baterię"
+    : d.src === "wall" ? "⚡ całość zmierzona w gniazdku"
+    : "≈ całość szacowana: CPU i GPU z czujników, reszta z typowych wartości";
+  const groups = [];
+  for (const i of items) {
+    let g = groups.find(x => x.name === i.group);
+    if (!g) groups.push(g = { name: i.group, w: 0, items: [] });
+    g.w += i.w; g.items.push(i);
+  }
+  groups.sort((a, b) => b.w - a.w);
+  groups.forEach(g => g.items.sort((a, b) => b.w - a.w));
+  const maxItem = Math.max(...items.map(i => i.w), 1);
+  $("bdStack").innerHTML = groups.map(g => `<span title="${esc(g.name)}: ${F1.format(g.w)} W" style="width:${g.w / sum * 100}%;background:var(${GROUP_COLOR[g.name] || "--s-rest"})"></span>`).join("");
+  $("bdGroups").innerHTML = groups.map(g => {
+    const c = GROUP_COLOR[g.name] || "--s-rest";
+    return `<div class="grp"><div class="grp-h"><span class="dotc" style="background:var(${c})"></span>${esc(g.name)}
+      <span class="w">${F1.format(g.w)} W</span><span class="pct">${F0.format(g.w / sum * 100)}%</span></div>` +
+      g.items.map(i => `<div class="row"><div class="nm"><div title="${esc(i.name)}">${esc(i.name)}</div>${i.detail ? `<small title="${esc(i.detail)}">${esc(i.detail)}</small>` : ""}</div>
+        <div class="bar"><span class="${kindCls(i.kind)}" style="width:${Math.max(i.w / maxItem * 100, 1)}%;background-color:var(${c})"></span></div>
+        <div class="v">${(i.w < 10 ? F1 : F0).format(i.w)} W</div><div class="kind ${i.kind}">${KIND_LABEL[i.kind]}</div></div>`).join("") + `</div>`;
+  }).join("");
+  $("bdModel").textContent = d.src ? `suma rozpiski ${F1.format(sum)} W` : `suma rozpiski ${F1.format(sum)} W · na dashboardzie ${fmt(total)} W (z Ustawień)`;
+  const notes = [...(d.notes || [])];
+  if (d.platform_w != null) notes.push(`Intel „CPU Platform” (pobór platformy wg procesora): ${F1.format(d.platform_w)} W.`);
+  if (d.inventory_loading) notes.push("Trwa spis sprzętu (RAM, dyski, USB) — pozycje pojawią się za kilka sekund.");
+  if (d.errors && Object.keys(d.errors).length) notes.push("Niedostępne: " + Object.entries(d.errors).map(([k, v]) => `${k} (${v})`).join(", "));
+  $("bdNotes").textContent = notes.join(" ");
+  $("bdHints").innerHTML = (d.hints || []).map((h, idx) => `<div class="hint ${h.level}"><span class="ic">${h.level === "warn" ? "⚠️" : "💡"}</span><span>${esc(h.text)}</span>
+      ${h.action ? `<button class="btn" data-hint="${idx}">Ustaw ${F0.format(h.action.rest_of_system_w)} W</button>` : ""}</div>`).join("");
+  $("bdHints").querySelectorAll("button[data-hint]").forEach(b => b.onclick = async () => {
+    const h = d.hints[+b.dataset.hint];
+    if (!confirm(`Ustawić „resztę zestawu” na ${h.action.rest_of_system_w} W? Zmiana działa od teraz — historia się nie zmienia.`)) return;
+    try {
+      applyStatus(await getJSON("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(h.action) }));
+      loadBreakdown(); loadEnergy();
+    } catch (e) { showError(e); }
+  });
+  const procs = d.processes || [];
+  const pmax = Math.max(...procs.map(p => p.w), 0.1);
+  $("bdProcs").innerHTML = procs.length ? procs.map(p => `<tr><td class="n" title="${esc(p.name)}">${esc(p.name)}${p.count > 1 ? ` <span class="tiny">×${p.count}</span>` : ""}</td>
+      <td class="r">${F1.format(p.cpu)}%</td><td class="r">${p.gpu == null ? "–" : F0.format(p.gpu) + "%"}</td>
+      <td><span class="pbar" style="width:${Math.max(p.w / pmax * 70, 1)}%"></span>${F1.format(p.w)} W</td></tr>`).join("")
+    : `<tr><td colspan="4" class="tiny">Zbieram dane o programach…</td></tr>`;
+  $("bdRaw").innerHTML = (d.raw || []).map(r => `<tr><td>${esc(r.hw)}</td><td>${esc(r.sensor)}</td><td class="r">${F1.format(r.w)}</td></tr>`).join("")
+    || `<tr><td colspan="3" class="tiny">Brak — LibreHardwareMonitor nie działa albo nie raportuje mocy.</td></tr>`;
+}
 
 /* ---------- przełączanie komputerów ---------- */
 let STOPPED = false;                          // po ręcznym zatrzymaniu nie pokazuj błędów połączenia
